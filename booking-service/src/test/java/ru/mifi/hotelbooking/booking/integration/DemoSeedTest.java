@@ -3,9 +3,11 @@ package ru.mifi.hotelbooking.booking.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -14,7 +16,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +48,7 @@ class DemoSeedTest {
   @Autowired private PasswordEncoder passwordEncoder;
   @Autowired private Clock clock;
   @Autowired private MockMvc mockMvc;
+  @Autowired private JwtDecoder jwtDecoder;
 
   @Test
   @DisplayName("Сиды: admin, user1, user2 с паролями из README")
@@ -110,6 +116,28 @@ class DemoSeedTest {
 
     // then
     assertThat(saved.getId()).isGreaterThanOrEqualTo(100L);
+  }
+
+  @Test
+  @DisplayName("Вход admin/admin12345 на сидах — токен с roles=[ADMIN] и uid=1")
+  void login_seedAdmin_returnsAdminTokenWithUid1() throws Exception {
+    // given
+    String body = "{\"username\":\"admin\",\"password\":\"admin12345\"}";
+
+    // when
+    String response =
+        mockMvc
+            .perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    // then
+    Jwt jwt = jwtDecoder.decode(JsonPath.read(response, "$.accessToken"));
+    assertThat(jwt.getSubject()).isEqualTo("admin");
+    assertThat(jwt.getClaimAsStringList("roles")).containsExactly("ADMIN");
+    assertThat(jwt.<Number>getClaim("uid").longValue()).isEqualTo(1L);
   }
 
   @Test
