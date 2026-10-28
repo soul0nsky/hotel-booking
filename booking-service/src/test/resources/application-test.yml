@@ -1,0 +1,12 @@
+# Профиль test: без сидов, своя in-memory БД на каждый Spring-контекст, без Eureka.
+spring:
+  datasource:
+    url: jdbc:h2:mem:booking-test-${random.uuid};DB_CLOSE_DELAY=-1
+
+eureka:
+  client:
+    enabled: false
+
+booking:
+  reaper:
+    enabled: false
