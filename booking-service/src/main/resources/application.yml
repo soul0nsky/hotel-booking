@@ -93,12 +93,13 @@ management:
     circuitbreakers:
       enabled: true
 
-# ADR-008: имя сервиса и traceId/spanId — в шаблоне уровня; свои блоки Boot (имя приложения и
-# correlationId) отключены, чтобы они не дублировались в строке.
+# ADR-008: имя сервиса, traceId/spanId и bookingId саги (MDC, BookingMdc) — в шаблоне уровня; вне
+# саги четвёртое поле пустое. Свои блоки Boot (имя приложения и correlationId) отключены, чтобы
+# они не дублировались в строке.
 logging:
   include-application-name: false
   pattern:
-    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-},%X{bookingId:-}]"
     correlation: ""
 
 ---
