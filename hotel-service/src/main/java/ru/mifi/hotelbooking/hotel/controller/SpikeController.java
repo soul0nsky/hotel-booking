@@ -2,11 +2,9 @@ package ru.mifi.hotelbooking.hotel.controller;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// SPIKE: удалить в фазе 3
+// SPIKE: ping-и нужны тестам Gateway (T-004); удалить вместе с ними
 @RestController
 public class SpikeController {
 
@@ -19,10 +17,5 @@ public class SpikeController {
   @PreAuthorize("hasRole('ADMIN')")
   public String adminPing() {
     return "hotel-service admin";
-  }
-
-  @PostMapping("/api/rooms/{id}/release")
-  public String release(@PathVariable long id) {
-    return "internal";
   }
 }
