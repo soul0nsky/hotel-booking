@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import ru.mifi.hotelbooking.hotel.dto.RoomRank;
 import ru.mifi.hotelbooking.hotel.entity.Room;
 
 public interface RoomRepository extends JpaRepository<Room, Long> {
@@ -100,4 +101,44 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query("delete from Room r where r.id = :id")
   void deleteRoomById(@Param("id") Long id);
+
+  // ночи брони в периоде: пересечение [start, end) с [from, to); ACTIVE одного номера не
+  // пересекаются (ADR-004), поэтому сумма не считает ночь дважды
+  @Query(
+      value =
+          """
+          SELECT r.id AS roomId, r.number AS number, r.times_booked AS timesBooked,
+                 r.available AS available,
+                 COALESCE(SUM(DATEDIFF('DAY',
+                     GREATEST(rr.start_date, CAST(:from AS DATE)),
+                     LEAST(rr.end_date, CAST(:to AS DATE)))), 0) AS occupiedNights
+          FROM rooms r
+          LEFT JOIN room_reservations rr
+            ON rr.room_id = r.id AND rr.status = 'ACTIVE'
+           AND rr.start_date < :to AND rr.end_date > :from
+          WHERE r.hotel_id = :hotelId
+          GROUP BY r.id, r.number, r.times_booked, r.available
+          ORDER BY r.id
+          """,
+      nativeQuery = true)
+  List<RoomOccupancyView> occupancyByHotel(
+      @Param("hotelId") Long hotelId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+  @Query(
+      """
+      select new ru.mifi.hotelbooking.hotel.dto.RoomRank(r.id, r.hotel.id, r.number, r.timesBooked)
+      from Room r
+      order by r.timesBooked desc, r.id asc
+      """)
+  List<RoomRank> mostBooked(Pageable limit);
+
+  // анти-топ — кандидаты на простой: номер на ремонте простаивает не из-за спроса
+  @Query(
+      """
+      select new ru.mifi.hotelbooking.hotel.dto.RoomRank(r.id, r.hotel.id, r.number, r.timesBooked)
+      from Room r
+      where r.available = true
+      order by r.timesBooked asc, r.id asc
+      """)
+  List<RoomRank> leastBooked(Pageable limit);
 }

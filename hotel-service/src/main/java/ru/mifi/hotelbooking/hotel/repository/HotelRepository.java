@@ -1,5 +1,7 @@
 package ru.mifi.hotelbooking.hotel.repository;
 
+import java.time.LocalDate;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -22,4 +24,23 @@ public interface HotelRepository extends JpaRepository<Hotel, Long> {
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query("delete from Hotel h where h.id = :id")
   void deleteHotelById(@Param("id") Long id);
+
+  @Query(
+      value =
+          """
+          SELECT h.id AS hotelId, h.name AS hotelName, COUNT(DISTINCT r.id) AS roomsCount,
+                 COALESCE(SUM(DATEDIFF('DAY',
+                     GREATEST(rr.start_date, CAST(:from AS DATE)),
+                     LEAST(rr.end_date, CAST(:to AS DATE)))), 0) AS occupiedNights
+          FROM hotels h
+          LEFT JOIN rooms r ON r.hotel_id = h.id
+          LEFT JOIN room_reservations rr
+            ON rr.room_id = r.id AND rr.status = 'ACTIVE'
+           AND rr.start_date < :to AND rr.end_date > :from
+          GROUP BY h.id, h.name
+          ORDER BY h.id
+          """,
+      nativeQuery = true)
+  List<HotelOccupancyView> occupancyByHotels(
+      @Param("from") LocalDate from, @Param("to") LocalDate to);
 }
