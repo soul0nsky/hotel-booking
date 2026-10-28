@@ -142,8 +142,10 @@ java -jar hotel-service/target/hotel-service-0.0.1-SNAPSHOT.jar > /tmp/hb-logs/h
 
 ### Профиль `demo` и демо-данные
 
-В Hotel и Booking `spring.profiles.default=demo`: без явного профиля Flyway кроме схемы
-(`db/migration/V1__schema.sql`) применяет демо-данные (`db/seed/V100__demo_data.sql`). Базы
+В Hotel, Booking и Gateway `spring.profiles.default=demo`. В Hotel и Booking без явного профиля
+Flyway кроме схемы (`db/migration/V1__schema.sql`) применяет демо-данные
+(`db/seed/V100__demo_data.sql`); в Hotel и Gateway профиль `demo` ещё включает DEBUG-строку на
+каждый запрос (`DispatcherServlet` и `Route matched`) — по ней виден traceId. Базы
 in-memory — при каждом перезапуске сервиса данные создаются заново. Даты броней в сидах
 отсчитываются от дня запуска, поэтому Hotel и Booking нужно запускать в один день.
 
@@ -199,7 +201,7 @@ in-memory — при каждом перезапуске сервиса данн
 | `GET /api/hotels` | U, A | список; `city` (точно, без учёта регистра), `name` (подстрока); `sort` ∈ `id`, `name`, `city`, `createdAt` | 200 страница |
 | `GET /api/hotels/{id}` | U, A | отель | 200 |
 | `PATCH /api/hotels/{id}` | A | частичное изменение | 200 |
-| `DELETE /api/hotels/{id}` | A | удалить с номерами; есть будущие брони → 409 `HOTEL_HAS_ACTIVE_RESERVATIONS` | 204 |
+| `DELETE /api/hotels/{id}` | A | удалить с номерами; есть текущие или будущие брони → 409 `HOTEL_HAS_ACTIVE_RESERVATIONS` | 204 |
 | `GET /api/hotels/{id}/stats` | A | загрузка отеля за `[from, to)` (по умолчанию последние 30 дней), простаивающие номера | 200 |
 | `GET /api/hotels/stats` | A | сводка по всем отелям, топ-5 и анти-топ-5 номеров | 200 |
 | `POST /api/rooms` | A | создать номер (`hotelId`, `number`, `capacity` 1–10, `pricePerNight`, `available`) | 201 + `Location` |
@@ -207,17 +209,22 @@ in-memory — при каждом перезапуске сервиса данн
 | `GET /api/rooms/recommend` | U, A, S | рекомендации: `startDate`, `endDate` (обязательны), `hotelId`, `minCapacity`, `limit` 1–50; порядок `timesBooked ASC, id ASC` | 200 список |
 | `GET /api/rooms/{id}` | U, A | номер | 200 |
 | `PATCH /api/rooms/{id}` | A | частичное изменение (`hotelId`, `timesBooked` не меняются) | 200 |
-| `DELETE /api/rooms/{id}` | A | удалить; есть будущие брони → 409 `ROOM_HAS_ACTIVE_RESERVATIONS` | 204 |
+| `DELETE /api/rooms/{id}` | A | удалить; есть текущие или будущие брони → 409 `ROOM_HAS_ACTIVE_RESERVATIONS` | 204 |
 | `POST /api/rooms/{id}/confirm-availability` | **S** | шаг саги: блокировка номера на даты. **Через Gateway — 404** | 200 |
 | `POST /api/rooms/{id}/release` | **S** | шаг саги: снятие блокировки (компенсация). **Через Gateway — 404** | 200 |
 
-### Служебные пути (без токена)
+### Служебные пути
+
+Без токена:
 
 | Путь | Где |
 |---|---|
-| `/actuator/health` | Gateway, Hotel, Booking |
+| `/actuator/health`, `/actuator/info` | Gateway, Hotel, Booking |
 | `/swagger-ui.html`, `/v3/api-docs` | Gateway (агрегатор), Hotel, Booking |
-| `/actuator/circuitbreakers`, `/actuator/retries` | Booking :8082, с любым валидным токеном — состояние Retry и CircuitBreaker |
+
+Только ADMIN (USER — 403, без токена — 401): `/actuator/circuitbreakers`, `/actuator/retries` на
+Booking :8082 — состояние CircuitBreaker и Retry вызовов Hotel, например
+`curl -s localhost:8082/actuator/circuitbreakers -H "Authorization: Bearer $ADMIN_TOKEN"`.
 
 ### Соответствие путям из ТЗ
 

@@ -33,7 +33,8 @@
 | `spring.data.web.pageable.max-page-size` | `100` | `size` больше 100 обрезается |
 | `spring.security.oauth2.resourceserver.jwt.public-key-location` | `classpath:keys/public.pem` | проверка JWT; `hotelbooking.security.jwt.issuer: booking-service` |
 | `server.forward-headers-strategy` | `framework` | учитывать `X-Forwarded-*` от Gateway |
-| `logging.level.org.springframework.web.servlet.DispatcherServlet` | `DEBUG` | строка на каждый запрос с traceId |
+| `management.endpoints.web.exposure.include` | `health,info` | открытые без токена `/actuator/health`, `/actuator/info` |
+| `logging.level.org.springframework.web.servlet.DispatcherServlet` | `DEBUG` в профиле `demo` | строка на каждый запрос с traceId; в остальных профилях не включается |
 
 ## Запуск и проверка отдельно
 

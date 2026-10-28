@@ -17,10 +17,31 @@
    `POST /api/rooms/{roomId}/release` (ошибка). Переход условный: выполняется, только если бронь
    всё ещё `PENDING`.
 
-Каждый переход пишется в лог INFO (`booking {} PENDING created room={} dates={}..{}`,
-`booking {} PENDING -> CONFIRMED`, `booking {} PENDING -> CANCELLED reason={}`), ретраи и
-неуспешный release — WARN; `bookingId` и `requestId` лежат в MDC всё время саги, `traceId` — в
-каждой строке лога всех трёх сервисов ([ADR-008](adr/ADR-008-tracing-logging.md)).
+Каждый переход пишется в лог INFO (`booking {} PENDING created room={} dates={}..{}` — при
+автоподборе `room=auto`, `booking {} PENDING -> CONFIRMED`, `booking {} PENDING -> CANCELLED
+reason={}`), ретраи и неуспешный release — WARN, исчерпание ретраев — ERROR. `bookingId` и
+`requestId` лежат в MDC всё время саги; `bookingId` выводится четвёртым полем шаблона лога Booking,
+`traceId` — в каждой строке лога всех трёх сервисов ([ADR-008](adr/ADR-008-tracing-logging.md)):
+
+```
+INFO [booking-service,6ae25a44830a90f62a6b5570f6a33a39,c205578ee4772cec,104] … BookingSaga : booking 104 PENDING created room=10 dates=2026-12-07..2026-12-09
+INFO [booking-service,6ae25a44830a90f62a6b5570f6a33a39,c205578ee4772cec,104] … HotelClientAdapterImpl : hotel confirm-availability room=10 requestId=104:10
+INFO [booking-service,6ae25a44830a90f62a6b5570f6a33a39,c205578ee4772cec,104] … BookingSaga : booking 104 PENDING -> CONFIRMED
+```
+
+## Код
+
+| Класс (`booking-service`, `service.impl`) | Роль в саге |
+|---|---|
+| `BookingServiceImpl` | `create`: повтор `requestId` → 200 без саги, иначе PENDING и запуск саги; `cancel`: отмена пользователем |
+| `BookingSteps` | шаги в БД, каждый метод — своя транзакция: `createPending`, `assignRoom`, условные `confirm`/`cancelPending`/`cancelStalePending` (только из PENDING) и `cancelConfirmed`, `markHotelReleased` |
+| `BookingSaga` | оркестратор: confirm, автоподбор, решение по ответу Hotel; транзакций не открывает |
+| `ReservationReleaser` | release и флаг `hotel_released` по общему правилу ниже |
+| `BookingReaper` | фоновое восстановление раз в 30 с |
+| `BookingMdc` | `bookingId`, `requestId` в MDC, очистка в `finally` |
+
+Вызовы Hotel — `client.HotelClientAdapterImpl` (`@Retry`, `@CircuitBreaker`) поверх Feign-клиента
+`HotelClient`; ответы Hotel в исключения переводит `HotelErrorMapper`.
 
 ## Диаграмма
 
@@ -177,8 +198,15 @@ Release идемпотентен и безопасен в любом поряд�
 - confirm и recommend — instance `hotel` (Retry + CircuitBreaker), release — `hotelRelease`.
 - Каждый ретрай и смена состояния breaker пишутся в лог WARN, исчерпание попыток — ERROR
   (`ResilienceLoggingConfig`).
-- Состояние: `GET http://localhost:8082/actuator/circuitbreakers` и `/actuator/retries`
-  (с любым валидным JWT).
+- Состояние — только ADMIN (USER — 403):
+  `curl -s localhost:8082/actuator/circuitbreakers -H "Authorization: Bearer $ADMIN_TOKEN"` и
+  `/actuator/retries`. OPEN не переводит `/actuator/health` Booking в DOWN.
+- Hotel остановлен, ручной выбор номера: первый запрос клиента — 3 попытки confirm и 3 попытки
+  release (по 200 и 400 мс между ними), ответ 503 примерно через 1,2–1,3 с. Каждый запрос клиента
+  даёт breaker до 3 сбоев, а `minimumNumberOfCalls=5`, поэтому breaker открывается уже на **втором**
+  запросе (на его 2-м сбое при 50 % от 10 вызовов окна, если до этого были успехи, или на 5-м
+  вызове при пустом окне). Дальше confirm не вызывается, 503 приходит примерно через 0,6 с —
+  остаются только ретраи release (у него breaker нет); через 10 с — HALF_OPEN.
 
 ## Отмена `DELETE /api/bookings/{id}`
 
@@ -202,7 +230,10 @@ ADMIN видит и отменяет любую бронь.
 
 Release по общему правилу: `room_id IS NULL` → `hotel_released = true` без вызова; ответ 200 или
 404 `ROOM_NOT_FOUND` (номер удалён — блокировки нет) → `hotel_released = true`; иначе WARN и
-следующая попытка через 30 с. Каждое действие логируется с `bookingId`. В тестах reaper
+следующая попытка через 30 с. Каждое действие логируется с `bookingId`: `booking {} CANCELLED with
+unreleased room={}, reaper retries release`, затем `booking {} released room={}` или
+`booking {} release of room={} failed, reaper will retry: …`; зависший PENDING —
+`booking {} PENDING -> CANCELLED reason=stuck since … (reaper)`. В тестах reaper
 отключается свойством `booking.reaper.enabled=false`.
 
 Условные переходы (`PENDING → …` только если бронь всё ещё PENDING) разрешают гонку саги и

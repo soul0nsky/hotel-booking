@@ -15,6 +15,7 @@ Hotel через OpenFeign под защитой Resilience4J ([docs/saga.md](..
 | Пакет | Ключевые классы |
 |---|---|
 | `controller` | `AuthController` (`/api/auth/register`, `/login`), `UserController` (ADMIN), `BookingController` (USER, ADMIN) |
+| `service.impl` — сага | `BookingServiceImpl` (создание: повтор `requestId` → 200, иначе PENDING и сага; отмена), `BookingSaga` (оркестратор: confirm, автоподбор до 3 номеров, компенсация; транзакций не открывает), `BookingSteps` (шаги в БД, каждый — своя транзакция, условные переходы из PENDING), `ReservationReleaser` (release и `hotel_released`), `BookingReaper` (раз в 30 с), `BookingMdc` (`bookingId`, `requestId` в MDC) |
 | `service`, `service.impl` | `AuthServiceImpl` (BCrypt, одинаковый 401 на неизвестный логин и неверный пароль), `JwtService` (токен RS256: `iss`, `sub`, `uid`, `roles`, срок 1 ч), `UserServiceImpl`, `BookingQueryServiceImpl` (только свои брони), `SortWhitelist` |
 | `client` | `HotelClient` (`@FeignClient(name = "hotel-service")`: confirm, release, recommend), `HotelClientAdapter` / `HotelClientAdapterImpl` (`@Retry` + `@CircuitBreaker`, instances `hotel` и `hotelRelease`), `HotelErrorMapper` (ответы Hotel → доменные исключения) |
 | `security` | `ServiceTokenProvider` (сервисный JWT `roles = [SERVICE]`, 5 мин, перевыпуск за 30 с), `AuthenticatedUser` + `AuthenticatedUserArgumentResolver` (единственное место чтения `uid` из токена), `SecurityErrorHandler` (401/403 в `ErrorDto`) |
@@ -34,7 +35,8 @@ Hotel через OpenFeign под защитой Resilience4J ([docs/saga.md](..
 | `resilience4j.retry.instances.hotel`, `hotelRelease` | 3 попытки, 200 мс, backoff ×2 | ретраи только на `HotelUnavailableException` |
 | `resilience4j.circuitbreaker.instances.hotel` | окно 10, минимум 5, порог 50 %, OPEN 10 с | release (`hotelRelease`) без breaker |
 | `booking.reaper.enabled` | включение reaper | в тестах `false` |
-| `management.endpoints.web.exposure.include` | `health,info,circuitbreakers,retries` | состояние Retry и CircuitBreaker |
+| `management.endpoints.web.exposure.include` | `health,info,circuitbreakers,retries` | состояние Retry и CircuitBreaker — только ADMIN |
+| `logging.pattern.level` | `%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-},%X{bookingId:-}]` | четвёртое поле — `bookingId` саги из MDC ([ADR-008](../docs/adr/ADR-008-tracing-logging.md)) |
 | `spring.datasource.url`, `spring.flyway.locations`, `spring.profiles.default: demo` | | БД, миграции, сиды |
 
 ## Запуск и проверка отдельно
@@ -43,11 +45,14 @@ Hotel через OpenFeign под защитой Resilience4J ([docs/saga.md](..
 Вход, пользователи и чтение броней работают без Hotel и Eureka:
 
 ```bash
-TOKEN=$(curl -s -X POST localhost:8082/api/auth/login -H 'Content-Type: application/json' \
-  -d '{"username":"user1","password":"user12345"}' | jq -r .accessToken)
+login() { curl -s -X POST localhost:8082/api/auth/login -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$1\",\"password\":\"$2\"}" | jq -r .accessToken; }
+TOKEN=$(login user1 user12345); ADMIN_TOKEN=$(login admin admin12345)
 curl -s localhost:8082/api/bookings -H "Authorization: Bearer $TOKEN" | jq '[.content[].id]'
-curl -s localhost:8082/actuator/circuitbreakers -H "Authorization: Bearer $TOKEN"
+curl -s localhost:8082/actuator/circuitbreakers -H "Authorization: Bearer $ADMIN_TOKEN" | jq .circuitBreakers.hotel.state
 ```
+
+`/actuator/circuitbreakers` и `/actuator/retries` — только ADMIN: с токеном USER — 403, без токена — 401.
 
 Создание брони и рекомендации требуют Hotel, зарегистрированного в Eureka; без него —
 503 `HOTEL_UNAVAILABLE`. Swagger UI сервиса: `http://localhost:8082/swagger-ui.html`.
