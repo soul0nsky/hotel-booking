@@ -50,6 +50,7 @@ import ru.mifi.hotelbooking.booking.client.dto.RecommendQuery;
 import ru.mifi.hotelbooking.booking.client.dto.ReservationResponse;
 import ru.mifi.hotelbooking.booking.client.dto.RoomResponse;
 import ru.mifi.hotelbooking.booking.exception.ErrorCode;
+import ru.mifi.hotelbooking.booking.exception.FieldErrorDto;
 import ru.mifi.hotelbooking.booking.exception.HotelClientException;
 import ru.mifi.hotelbooking.booking.exception.HotelUnavailableException;
 import ru.mifi.hotelbooking.booking.exception.RoomConflictException;
@@ -417,6 +418,25 @@ class HotelClientAdapterWireMockTest {
   }
 
   @Test
+  @DisplayName("recommend: 400 VALIDATION_FAILED от Hotel — код и fieldErrors сохраняются (F8)")
+  void recommend_validationFailed_keepsCodeAndFieldErrors() {
+    // given
+    hotel.stubFor(get(urlPathEqualTo(RECOMMEND_PATH)).willReturn(validationFailedJson()));
+
+    // when
+    var thrown =
+        assertThatThrownBy(() -> adapter.recommend(new RecommendQuery(START, END, null, null, 0)));
+
+    // then
+    thrown
+        .isInstanceOf(HotelClientException.class)
+        .extracting("code", "fieldErrors")
+        .containsExactly(
+            ErrorCode.VALIDATION_FAILED,
+            List.of(new FieldErrorDto("limit", "must be greater than or equal to 1")));
+  }
+
+  @Test
   @DisplayName("Spike: GET /api/bookings/spike-recommend с USER-токеном → 200 со списком Hotel")
   void spikeRecommend_user_returnsHotelList() throws Exception {
     // given
@@ -453,6 +473,17 @@ class HotelClientAdapterWireMockTest {
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.error").value("HOTEL_UNAVAILABLE"));
     assertThat(hotel.getAllServeEvents()).isEmpty();
+  }
+
+  private static ResponseDefinitionBuilder validationFailedJson() {
+    return aResponse()
+        .withStatus(400)
+        .withHeader("Content-Type", "application/json")
+        .withBody(
+            """
+            {"timestamp":"2026-10-28T12:00:00Z","status":400,"error":"VALIDATION_FAILED",
+             "message":"Validation failed","path":"/api/rooms/recommend",
+             "fieldErrors":[{"field":"limit","message":"must be greater than or equal to 1"}]}""");
   }
 
   private CircuitBreaker breaker() {
