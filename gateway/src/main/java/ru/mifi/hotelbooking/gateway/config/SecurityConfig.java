@@ -11,6 +11,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
+import ru.mifi.hotelbooking.gateway.exception.ErrorDtoAccessDeniedHandler;
+import ru.mifi.hotelbooking.gateway.exception.ErrorDtoAuthenticationEntryPoint;
 
 /**
  * Ранний 401 на входе (ADR-002). Security — это WebFilter, он выполняется до маршрутизации и
@@ -21,8 +23,22 @@ import org.springframework.security.web.server.context.NoOpServerSecurityContext
 @EnableWebFluxSecurity
 public class SecurityConfig {
 
+  /** security.md §«Открытые пути» для Gateway: health, документация и агрегатор спецификаций. */
+  private static final String[] PUBLIC_PATHS = {
+    "/actuator/health/**",
+    "/actuator/info",
+    "/v3/api-docs/**",
+    "/swagger-ui/**",
+    "/swagger-ui.html",
+    "/hotel-service/v3/api-docs",
+    "/booking-service/v3/api-docs"
+  };
+
   @Bean
-  public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
+  public SecurityWebFilterChain securityWebFilterChain(
+      ServerHttpSecurity http,
+      ErrorDtoAuthenticationEntryPoint authenticationEntryPoint,
+      ErrorDtoAccessDeniedHandler accessDeniedHandler) {
     return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
         .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
         .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
@@ -32,11 +48,21 @@ public class SecurityConfig {
                 exchange
                     .pathMatchers(HttpMethod.POST, "/api/auth/**")
                     .permitAll()
-                    .pathMatchers("/actuator/health/**")
+                    .pathMatchers(PUBLIC_PATHS)
                     .permitAll()
                     .anyExchange()
                     .authenticated())
-        .oauth2ResourceServer(rs -> rs.jwt(jwt -> {}))
+        .exceptionHandling(
+            exceptions ->
+                exceptions
+                    .authenticationEntryPoint(authenticationEntryPoint)
+                    .accessDeniedHandler(accessDeniedHandler))
+        // У Resource Server свой entry point для битого токена — без этого 401 придёт без тела.
+        .oauth2ResourceServer(
+            rs ->
+                rs.jwt(jwt -> {})
+                    .authenticationEntryPoint(authenticationEntryPoint)
+                    .accessDeniedHandler(accessDeniedHandler))
         .build();
   }
 
