@@ -2,7 +2,6 @@ package ru.mifi.hotelbooking.booking.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
@@ -14,7 +13,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -33,7 +31,6 @@ import ru.mifi.hotelbooking.booking.dto.PageResponse;
 import ru.mifi.hotelbooking.booking.entity.BookingStatus;
 import ru.mifi.hotelbooking.booking.exception.BadRequestException;
 import ru.mifi.hotelbooking.booking.exception.NotFoundException;
-import ru.mifi.hotelbooking.booking.repository.UserRepository;
 import ru.mifi.hotelbooking.booking.security.AuthenticatedUser;
 import ru.mifi.hotelbooking.booking.service.BookingQueryService;
 import ru.mifi.hotelbooking.booking.support.TestJwt;
@@ -59,14 +56,6 @@ class BookingControllerTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private BookingQueryService bookingQueryService;
-
-  /** Резолвер текущего пользователя проверяет, что пользователь из uid ещё существует. */
-  @MockitoBean private UserRepository userRepository;
-
-  @BeforeEach
-  void userFromTokenExists() {
-    given(userRepository.existsById(anyLong())).willReturn(true);
-  }
 
   @Test
   @DisplayName("Список броней строится по uid из токена, сортировка по умолчанию createdAt,desc")
