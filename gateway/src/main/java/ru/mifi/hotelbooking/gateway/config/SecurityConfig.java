@@ -23,6 +23,17 @@ import ru.mifi.hotelbooking.gateway.exception.ErrorDtoAuthenticationEntryPoint;
 @EnableWebFluxSecurity
 public class SecurityConfig {
 
+  /** security.md §«Открытые пути» для Gateway: health, документация и агрегатор спецификаций. */
+  private static final String[] PUBLIC_PATHS = {
+    "/actuator/health/**",
+    "/actuator/info",
+    "/v3/api-docs/**",
+    "/swagger-ui/**",
+    "/swagger-ui.html",
+    "/hotel-service/v3/api-docs",
+    "/booking-service/v3/api-docs"
+  };
+
   @Bean
   public SecurityWebFilterChain securityWebFilterChain(
       ServerHttpSecurity http,
@@ -37,7 +48,7 @@ public class SecurityConfig {
                 exchange
                     .pathMatchers(HttpMethod.POST, "/api/auth/**")
                     .permitAll()
-                    .pathMatchers("/actuator/health/**")
+                    .pathMatchers(PUBLIC_PATHS)
                     .permitAll()
                     .anyExchange()
                     .authenticated())

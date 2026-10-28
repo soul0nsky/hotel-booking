@@ -16,6 +16,11 @@ spring:
     gateway:
       server:
         webflux:
+          # Маршруты документации переписывают путь, и Gateway вывел бы из этого X-Forwarded-Prefix
+          # (/hotel-service); сервис с forward-headers подставил бы его в servers спецификации,
+          # а API-пути на Gateway префикса не имеют.
+          x-forwarded:
+            prefix-enabled: false
           routes:
             - id: booking-service
               uri: lb://booking-service
@@ -25,6 +30,18 @@ spring:
               uri: lb://hotel-service
               predicates:
                 - Path=/api/hotels/**,/api/rooms/**
+            - id: hotel-service-docs
+              uri: lb://hotel-service
+              predicates:
+                - Path=/hotel-service/v3/api-docs
+              filters:
+                - RewritePath=/hotel-service/v3/api-docs, /v3/api-docs
+            - id: booking-service-docs
+              uri: lb://booking-service
+              predicates:
+                - Path=/booking-service/v3/api-docs
+              filters:
+                - RewritePath=/booking-service/v3/api-docs, /v3/api-docs
 
 hotelbooking:
   security:
@@ -39,6 +56,14 @@ management:
 logging:
   pattern:
     level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+
+springdoc:
+  swagger-ui:
+    urls:
+      - name: hotel-service
+        url: /hotel-service/v3/api-docs
+      - name: booking-service
+        url: /booking-service/v3/api-docs
 
 eureka:
   client:
