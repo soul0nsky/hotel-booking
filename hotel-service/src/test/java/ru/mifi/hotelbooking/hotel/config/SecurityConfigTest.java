@@ -13,6 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -253,6 +254,20 @@ class SecurityConfigTest {
 
     // then
     result.andExpect(status().isOk()).andExpect(jsonPath("$.openapi").exists());
+  }
+
+  // security.md «Открытые пути»: оба пути должны не только пропускаться Security, но и отвечать
+  @ParameterizedTest
+  @ValueSource(strings = {"/actuator/health", "/actuator/info"})
+  @DisplayName("Открытые пути actuator отвечают без токена — 200")
+  void get_openActuatorPathWithoutToken_returns200(String path) throws Exception {
+    // given — запрос без заголовка Authorization
+
+    // when
+    ResultActions result = mockMvc.perform(get(path));
+
+    // then
+    result.andExpect(status().isOk());
   }
 
   @Test
