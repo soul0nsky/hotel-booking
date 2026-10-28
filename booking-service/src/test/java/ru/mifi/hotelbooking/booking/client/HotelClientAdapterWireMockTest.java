@@ -45,11 +45,13 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import ru.mifi.hotelbooking.booking.client.dto.RecommendQuery;
 import ru.mifi.hotelbooking.booking.client.dto.ReservationResponse;
 import ru.mifi.hotelbooking.booking.client.dto.RoomResponse;
 import ru.mifi.hotelbooking.booking.exception.ErrorCode;
+import ru.mifi.hotelbooking.booking.exception.FieldErrorDto;
 import ru.mifi.hotelbooking.booking.exception.HotelClientException;
 import ru.mifi.hotelbooking.booking.exception.HotelUnavailableException;
 import ru.mifi.hotelbooking.booking.exception.RoomConflictException;
@@ -417,42 +419,136 @@ class HotelClientAdapterWireMockTest {
   }
 
   @Test
-  @DisplayName("Spike: GET /api/bookings/spike-recommend с USER-токеном → 200 со списком Hotel")
-  void spikeRecommend_user_returnsHotelList() throws Exception {
+  @DisplayName("recommend: 400 VALIDATION_FAILED от Hotel — код и fieldErrors сохраняются (F8)")
+  void recommend_validationFailed_keepsCodeAndFieldErrors() {
     // given
-    hotel.stubFor(
-        get(urlPathEqualTo(RECOMMEND_PATH))
-            .willReturn(
-                okJson(
-                    """
-                    [{"id":1,"hotelId":1,"number":"101","capacity":2,"pricePerNight":50.00,
-                      "available":true,"timesBooked":0}]""")));
+    hotel.stubFor(get(urlPathEqualTo(RECOMMEND_PATH)).willReturn(validationFailedJson()));
 
     // when
-    var result =
-        mockMvc.perform(
-            MockMvcRequestBuilders.get("/api/bookings/spike-recommend").with(TestJwt.user(1)));
+    var thrown =
+        assertThatThrownBy(() -> adapter.recommend(new RecommendQuery(START, END, null, null, 0)));
 
     // then
-    result.andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(1));
+    thrown
+        .isInstanceOf(HotelClientException.class)
+        .extracting("code", "fieldErrors")
+        .containsExactly(
+            ErrorCode.VALIDATION_FAILED,
+            List.of(new FieldErrorDto("limit", "must be greater than or equal to 1")));
   }
 
   @Test
-  @DisplayName("Spike: при OPEN breaker → 503 HOTEL_UNAVAILABLE, Hotel не вызывается")
-  void spikeRecommend_breakerOpen_returns503() throws Exception {
+  @DisplayName("GET /api/bookings/recommendations: USER → 200, параметры к Hotel, порядок Hotel")
+  void recommendations_user_returnsHotelListInHotelOrder() throws Exception {
+    // given
+    hotel.stubFor(
+        get(urlPathEqualTo(RECOMMEND_PATH))
+            .withQueryParam("startDate", equalTo("2026-11-07"))
+            .withQueryParam("endDate", equalTo("2026-11-09"))
+            .withQueryParam("minCapacity", equalTo("2"))
+            .willReturn(
+                okJson(
+                    """
+                    [{"id":5,"hotelId":1,"number":"105","capacity":2,"pricePerNight":50.00,
+                      "available":true,"timesBooked":0},
+                     {"id":1,"hotelId":1,"number":"101","capacity":2,"pricePerNight":50.00,
+                      "available":true,"timesBooked":2}]""")));
+
+    // when
+    var result = mockMvc.perform(recommendations().param("minCapacity", "2").with(TestJwt.user(1)));
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(5))
+        .andExpect(jsonPath("$[0].timesBooked").value(0))
+        .andExpect(jsonPath("$[1].id").value(1));
+  }
+
+  @Test
+  @DisplayName(
+      "GET /api/bookings/recommendations: 400 от Hotel → 400 VALIDATION_FAILED с fieldErrors")
+  void recommendations_hotelValidationFailed_returns400WithFieldErrors() throws Exception {
+    // given
+    hotel.stubFor(get(urlPathEqualTo(RECOMMEND_PATH)).willReturn(validationFailedJson()));
+
+    // when
+    var result = mockMvc.perform(recommendations().param("limit", "0").with(TestJwt.user(1)));
+
+    // then
+    result
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.path").value("/api/bookings/recommendations"))
+        .andExpect(jsonPath("$.fieldErrors[0].field").value("limit"))
+        .andExpect(
+            jsonPath("$.fieldErrors[0].message").value("must be greater than or equal to 1"));
+    assertThat(hotel.getAllServeEvents()).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("GET /api/bookings/recommendations: 400 BAD_REQUEST от Hotel → 400 без fieldErrors")
+  void recommendations_hotelBadRequest_returns400() throws Exception {
+    // given
+    hotel.stubFor(get(urlPathEqualTo(RECOMMEND_PATH)).willReturn(errorJson(400, "BAD_REQUEST")));
+
+    // when
+    var result = mockMvc.perform(recommendations().with(TestJwt.user(1)));
+
+    // then
+    result
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("BAD_REQUEST"))
+        .andExpect(jsonPath("$.fieldErrors").doesNotExist());
+  }
+
+  @Test
+  @DisplayName("GET /api/bookings/recommendations: Hotel 500 ×3 → 503 HOTEL_UNAVAILABLE")
+  void recommendations_hotelFails_returns503() throws Exception {
+    // given
+    hotel.stubFor(get(urlPathEqualTo(RECOMMEND_PATH)).willReturn(aResponse().withStatus(500)));
+
+    // when
+    var result = mockMvc.perform(recommendations().with(TestJwt.user(1)));
+
+    // then
+    result
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.error").value("HOTEL_UNAVAILABLE"));
+    assertThat(hotel.getAllServeEvents()).hasSize(3);
+  }
+
+  @Test
+  @DisplayName("GET /api/bookings/recommendations: breaker OPEN → 503, Hotel не вызывается")
+  void recommendations_breakerOpen_returns503() throws Exception {
     // given
     breaker().transitionToOpenState();
 
     // when
-    var result =
-        mockMvc.perform(
-            MockMvcRequestBuilders.get("/api/bookings/spike-recommend").with(TestJwt.user(1)));
+    var result = mockMvc.perform(recommendations().with(TestJwt.admin(1)));
 
     // then
     result
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.error").value("HOTEL_UNAVAILABLE"));
     assertThat(hotel.getAllServeEvents()).isEmpty();
+  }
+
+  private static MockHttpServletRequestBuilder recommendations() {
+    return MockMvcRequestBuilders.get("/api/bookings/recommendations")
+        .param("startDate", "2026-11-07")
+        .param("endDate", "2026-11-09");
+  }
+
+  private static ResponseDefinitionBuilder validationFailedJson() {
+    return aResponse()
+        .withStatus(400)
+        .withHeader("Content-Type", "application/json")
+        .withBody(
+            """
+            {"timestamp":"2026-10-28T12:00:00Z","status":400,"error":"VALIDATION_FAILED",
+             "message":"Validation failed","path":"/api/rooms/recommend",
+             "fieldErrors":[{"field":"limit","message":"must be greater than or equal to 1"}]}""");
   }
 
   private CircuitBreaker breaker() {

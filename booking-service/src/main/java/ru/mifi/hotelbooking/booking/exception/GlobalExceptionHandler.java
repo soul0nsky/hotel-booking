@@ -46,7 +46,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
   @ExceptionHandler(DomainException.class)
   public ResponseEntity<ErrorDto> handleDomain(DomainException ex, HttpServletRequest request) {
-    return respond(ex.getCode(), ex.getMessage(), request.getRequestURI(), null);
+    return respond(ex.getCode(), ex.getMessage(), request.getRequestURI(), ex.getFieldErrors());
   }
 
   /** Breaker {@code hotel} открыт: Hotel не вызывался, для клиента это тот же 503 (ADR-005). */
