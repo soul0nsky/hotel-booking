@@ -11,6 +11,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
+import ru.mifi.hotelbooking.gateway.exception.ErrorDtoAccessDeniedHandler;
+import ru.mifi.hotelbooking.gateway.exception.ErrorDtoAuthenticationEntryPoint;
 
 /**
  * Ранний 401 на входе (ADR-002). Security — это WebFilter, он выполняется до маршрутизации и
@@ -22,7 +24,10 @@ import org.springframework.security.web.server.context.NoOpServerSecurityContext
 public class SecurityConfig {
 
   @Bean
-  public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
+  public SecurityWebFilterChain securityWebFilterChain(
+      ServerHttpSecurity http,
+      ErrorDtoAuthenticationEntryPoint authenticationEntryPoint,
+      ErrorDtoAccessDeniedHandler accessDeniedHandler) {
     return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
         .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
         .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
@@ -36,7 +41,17 @@ public class SecurityConfig {
                     .permitAll()
                     .anyExchange()
                     .authenticated())
-        .oauth2ResourceServer(rs -> rs.jwt(jwt -> {}))
+        .exceptionHandling(
+            exceptions ->
+                exceptions
+                    .authenticationEntryPoint(authenticationEntryPoint)
+                    .accessDeniedHandler(accessDeniedHandler))
+        // У Resource Server свой entry point для битого токена — без этого 401 придёт без тела.
+        .oauth2ResourceServer(
+            rs ->
+                rs.jwt(jwt -> {})
+                    .authenticationEntryPoint(authenticationEntryPoint)
+                    .accessDeniedHandler(accessDeniedHandler))
         .build();
   }
 
