@@ -115,7 +115,8 @@ class AuthApiIntegrationTest {
   }
 
   @Test
-  @DisplayName("Неверный пароль и неизвестный логин — одинаковые 401 и тело (кроме timestamp)")
+  @DisplayName(
+      "Неверный пароль и неизвестный логин — одинаковые 401 и тело (кроме timestamp и traceId)")
   void login_wrongPasswordAndUnknownUser_returnIdentical401() throws Exception {
     // given
     postJson("/api/auth/register", credentials("alice", "secret123"))
@@ -131,7 +132,8 @@ class AuthApiIntegrationTest {
         .andExpect(jsonPath("$.error").value("INVALID_CREDENTIALS"))
         .andExpect(jsonPath("$.message").value("Invalid username or password"));
     unknownUser.andExpect(status().isUnauthorized());
-    assertThat(bodyWithoutTimestamp(unknownUser)).isEqualTo(bodyWithoutTimestamp(wrongPassword));
+    assertThat(bodyWithoutVolatileFields(unknownUser))
+        .isEqualTo(bodyWithoutVolatileFields(wrongPassword));
   }
 
   @Test
@@ -200,10 +202,12 @@ class AuthApiIntegrationTest {
     return JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$.accessToken");
   }
 
-  private ObjectNode bodyWithoutTimestamp(ResultActions result) throws Exception {
+  private ObjectNode bodyWithoutVolatileFields(ResultActions result) throws Exception {
     ObjectNode body =
         (ObjectNode) objectMapper.readTree(result.andReturn().getResponse().getContentAsString());
     body.remove("timestamp");
+    // traceId свой у каждого запроса (ADR-008), сравнивать его нельзя
+    body.remove("traceId");
     return body;
   }
 

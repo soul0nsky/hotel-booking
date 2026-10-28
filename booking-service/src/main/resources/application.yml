@@ -40,6 +40,64 @@ booking:
   reaper:
     enabled: false                             # reaper появится в волне 2
 
+# Booking -> Hotel (ADR-005): адрес из Eureka, собственный Retryer Feign не используется.
+spring.cloud.openfeign.client.config.hotel-service:
+  connect-timeout: 1000
+  read-timeout: 2000
+
+resilience4j:
+  retry:
+    configs:
+      hotel:
+        max-attempts: 3
+        wait-duration: 200ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - ru.mifi.hotelbooking.booking.exception.HotelUnavailableException
+        ignore-exceptions:
+          - ru.mifi.hotelbooking.booking.exception.RoomConflictException
+          - ru.mifi.hotelbooking.booking.exception.HotelClientException
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+    instances:
+      hotel:
+        base-config: hotel
+      hotelRelease:                            # компенсация: те же ретраи, но без breaker
+        base-config: hotel
+  circuitbreaker:
+    instances:
+      hotel:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5             # по умолчанию 100 — breaker бы не открылся
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+        ignore-exceptions:                     # бизнес-отказ Hotel — не сбой
+          - ru.mifi.hotelbooking.booking.exception.RoomConflictException
+          - ru.mifi.hotelbooking.booking.exception.HotelClientException
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+  endpoints:
+    web:
+      exposure:
+        include: health,info,circuitbreakers,retries
+  health:
+    circuitbreakers:
+      enabled: true
+
+# ADR-008: имя сервиса и traceId/spanId — в шаблоне уровня; свои блоки Boot (имя приложения и
+# correlationId) отключены, чтобы они не дублировались в строке.
+logging:
+  include-application-name: false
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+    correlation: ""
+
 ---
 spring:
   config:
