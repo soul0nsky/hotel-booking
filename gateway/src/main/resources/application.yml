@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: gateway
+  # ADR-008: без этого MDC (traceId) в реактивных цепочках пуст
+  reactor:
+    context-propagation: auto
   security:
     oauth2:
       resourceserver:
@@ -32,3 +35,19 @@ eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+
+# ADR-008: имя сервиса и traceId/spanId — в шаблоне уровня; свои блоки Boot (имя приложения и
+# correlationId) отключены, чтобы они не дублировались в строке.
+logging:
+  include-application-name: false
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+    correlation: ""
+  level:
+    # строка «Route matched» на каждый запрос — по ней видно traceId Gateway
+    org.springframework.cloud.gateway.handler.RoutePredicateHandlerMapping: DEBUG

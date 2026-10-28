@@ -37,6 +37,22 @@ eureka:
     service-url:
       defaultZone: http://localhost:8761/eureka
 
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+
+# ADR-008: имя сервиса и traceId/spanId — в шаблоне уровня; свои блоки Boot (имя приложения и
+# correlationId) отключены, чтобы они не дублировались в строке.
+logging:
+  include-application-name: false
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+    correlation: ""
+  level:
+    # строка на каждый запрос (метод и путь, без заголовков) — по ней видно traceId Hotel
+    org.springframework.web.servlet.DispatcherServlet: DEBUG
+
 ---
 spring:
   config:
