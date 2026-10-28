@@ -42,6 +42,7 @@ import ru.mifi.hotelbooking.booking.entity.User;
 import ru.mifi.hotelbooking.booking.repository.BookingRepository;
 import ru.mifi.hotelbooking.booking.repository.UserRepository;
 import ru.mifi.hotelbooking.booking.service.impl.BookingReaper;
+import ru.mifi.hotelbooking.booking.support.Breakers;
 import ru.mifi.hotelbooking.booking.support.MutableClock;
 import ru.mifi.hotelbooking.booking.support.MutableClockConfig;
 import ru.mifi.hotelbooking.booking.support.TestJwt;
@@ -89,7 +90,7 @@ abstract class BookingSagaTestBase {
   void resetHotelAndClock() {
     HOTEL.resetAll();
     ON_HOTEL_REQUEST.set(event -> {});
-    breaker().reset();
+    Breakers.resetClosed(breaker());
     clock.reset();
   }
 

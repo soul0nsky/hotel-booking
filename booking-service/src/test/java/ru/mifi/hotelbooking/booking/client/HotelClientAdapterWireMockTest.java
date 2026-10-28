@@ -55,6 +55,7 @@ import ru.mifi.hotelbooking.booking.exception.FieldErrorDto;
 import ru.mifi.hotelbooking.booking.exception.HotelClientException;
 import ru.mifi.hotelbooking.booking.exception.HotelUnavailableException;
 import ru.mifi.hotelbooking.booking.exception.RoomConflictException;
+import ru.mifi.hotelbooking.booking.support.Breakers;
 import ru.mifi.hotelbooking.booking.support.TestJwt;
 import ru.mifi.hotelbooking.booking.support.TestSecurityConfig;
 
@@ -91,7 +92,7 @@ class HotelClientAdapterWireMockTest {
 
   @BeforeEach
   void resetBreaker() {
-    breaker().reset();
+    Breakers.resetClosed(breaker());
   }
 
   @Test
