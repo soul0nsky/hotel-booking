@@ -36,9 +36,12 @@ eureka:
     service-url:
       defaultZone: http://localhost:8761/eureka
 
+# Reaper зависших броней (ADR-004, api-booking.md §Reaper); в тестах выключен — метод зовётся напрямую.
 booking:
   reaper:
-    enabled: false                             # reaper появится в волне 2
+    enabled: true
+    interval: 30s                              # пауза между проходами (fixedDelay)
+    pending-timeout: 1m                        # PENDING без изменений дольше — зависший
 
 # Booking -> Hotel (ADR-005): адрес из Eureka, собственный Retryer Feign не используется.
 spring.cloud.openfeign.client.config.hotel-service:

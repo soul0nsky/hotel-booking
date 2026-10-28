@@ -1,13 +1,17 @@
 package ru.mifi.hotelbooking.booking.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,21 +28,26 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import ru.mifi.hotelbooking.booking.client.dto.RecommendQuery;
 import ru.mifi.hotelbooking.booking.client.dto.RoomResponse;
 import ru.mifi.hotelbooking.booking.dto.BookingResponse;
+import ru.mifi.hotelbooking.booking.dto.CreateBookingRequest;
 import ru.mifi.hotelbooking.booking.dto.PageResponse;
 import ru.mifi.hotelbooking.booking.entity.BookingStatus;
 import ru.mifi.hotelbooking.booking.exception.BadRequestException;
 import ru.mifi.hotelbooking.booking.exception.NotFoundException;
 import ru.mifi.hotelbooking.booking.repository.UserRepository;
 import ru.mifi.hotelbooking.booking.security.AuthenticatedUser;
+import ru.mifi.hotelbooking.booking.service.BookingCreation;
 import ru.mifi.hotelbooking.booking.service.BookingQueryService;
+import ru.mifi.hotelbooking.booking.service.BookingService;
 import ru.mifi.hotelbooking.booking.service.RoomRecommendationService;
 import ru.mifi.hotelbooking.booking.support.TestJwt;
 import ru.mifi.hotelbooking.booking.support.TestSecurityConfig;
@@ -63,6 +72,7 @@ class BookingControllerTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private BookingQueryService bookingQueryService;
+  @MockitoBean private BookingService bookingService;
   @MockitoBean private RoomRecommendationService roomRecommendationService;
 
   /** Резолвер текущего пользователя проверяет, что пользователь из uid ещё существует. */
@@ -259,6 +269,169 @@ class BookingControllerTest {
   }
 
   @Test
+  @DisplayName("POST: endDate <= startDate — 400 VALIDATION_FAILED с полем endDate")
+  void createBooking_endDateNotAfterStartDate_returns400() throws Exception {
+    // given
+    String body =
+        """
+        {"requestId":"%s","roomId":1,"startDate":"2026-11-07","endDate":"2026-11-07"}"""
+            .formatted(UUID.randomUUID());
+
+    // when
+    var result = mockMvc.perform(postBooking(body));
+
+    // then
+    result
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.fieldErrors[0].field").value("endDate"))
+        .andExpect(jsonPath("$.fieldErrors[0].message").value("must be after startDate"));
+    verifyNoInteractions(bookingService);
+  }
+
+  @Test
+  @DisplayName("POST: startDate раньше сегодня (по бину Clock) — 400 с полем startDate")
+  void createBooking_startDateInPast_returns400() throws Exception {
+    // given: «сегодня» по FixedClockConfig — 2026-10-28
+    String body =
+        """
+        {"requestId":"%s","roomId":1,"startDate":"2026-10-27","endDate":"2026-10-30"}"""
+            .formatted(UUID.randomUUID());
+
+    // when
+    var result = mockMvc.perform(postBooking(body));
+
+    // then
+    result
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.fieldErrors[*].field").value(containsInAnyOrder("startDate")));
+    verifyNoInteractions(bookingService);
+  }
+
+  @Test
+  @DisplayName("POST: заезд сегодня допустим — сервис вызывается")
+  void createBooking_startDateToday_accepted() throws Exception {
+    // given
+    given(bookingService.create(eq(2L), any())).willReturn(new BookingCreation(BOOKING_2, true));
+    String body =
+        """
+        {"requestId":"%s","roomId":1,"startDate":"2026-10-28","endDate":"2026-10-29"}"""
+            .formatted(UUID.randomUUID());
+
+    // when
+    var result = mockMvc.perform(postBooking(body));
+
+    // then
+    result.andExpect(status().isCreated());
+  }
+
+  @Test
+  @DisplayName("POST: autoSelect=false без roomId — 400 с полем roomId")
+  void createBooking_manualWithoutRoomId_returns400() throws Exception {
+    // given
+    String body =
+        """
+        {"requestId":"%s","autoSelect":false,"startDate":"2026-11-07","endDate":"2026-11-09"}"""
+            .formatted(UUID.randomUUID());
+
+    // when
+    var result = mockMvc.perform(postBooking(body));
+
+    // then
+    result
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.fieldErrors[0].field").value("roomId"));
+    verifyNoInteractions(bookingService);
+  }
+
+  @Test
+  @DisplayName("POST: нет requestId и дат — 400, по ошибке на каждое поле")
+  void createBooking_missingRequiredFields_returns400ForEach() throws Exception {
+    // given
+    String body = "{\"autoSelect\":true}";
+
+    // when
+    var result = mockMvc.perform(postBooking(body));
+
+    // then
+    result
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"))
+        .andExpect(
+            jsonPath("$.fieldErrors[*].field")
+                .value(containsInAnyOrder("requestId", "startDate", "endDate")));
+  }
+
+  @Test
+  @DisplayName("POST: новая бронь — 201 и Location; в сервис уходит uid из токена")
+  void createBooking_created_returns201WithLocation() throws Exception {
+    // given
+    UUID requestId = UUID.randomUUID();
+    given(bookingService.create(eq(2L), any())).willReturn(new BookingCreation(BOOKING_2, true));
+    ArgumentCaptor<CreateBookingRequest> request =
+        ArgumentCaptor.forClass(CreateBookingRequest.class);
+    String body =
+        """
+        {"requestId":"%s","autoSelect":true,"hotelId":3,"startDate":"2026-11-07",
+         "endDate":"2026-11-09"}"""
+            .formatted(requestId);
+
+    // when
+    var result = mockMvc.perform(postBooking(body));
+
+    // then
+    result
+        .andExpect(status().isCreated())
+        .andExpect(header().string("Location", "http://localhost/api/bookings/2"))
+        .andExpect(jsonPath("$.id").value(2));
+    verify(bookingService).create(eq(2L), request.capture());
+    assertThat(request.getValue())
+        .isEqualTo(
+            new CreateBookingRequest(
+                requestId,
+                null,
+                true,
+                3L,
+                LocalDate.parse("2026-11-07"),
+                LocalDate.parse("2026-11-09")));
+  }
+
+  @Test
+  @DisplayName("POST: повтор requestId — 200 без Location")
+  void createBooking_repeated_returns200WithoutLocation() throws Exception {
+    // given
+    given(bookingService.create(eq(2L), any())).willReturn(new BookingCreation(BOOKING_2, false));
+    String body =
+        """
+        {"requestId":"%s","roomId":1,"startDate":"2026-11-07","endDate":"2026-11-09"}"""
+            .formatted(UUID.randomUUID());
+
+    // when
+    var result = mockMvc.perform(postBooking(body));
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(header().doesNotExist("Location"))
+        .andExpect(jsonPath("$.id").value(2));
+  }
+
+  @Test
+  @DisplayName("DELETE: отмена — 200 с бронью; в сервис уходит текущий пользователь")
+  void cancelBooking_delegatesWithCurrentUser() throws Exception {
+    // given
+    given(bookingService.cancel(2L, new AuthenticatedUser(1L, true))).willReturn(BOOKING_2);
+
+    // when
+    var result = mockMvc.perform(delete("/api/bookings/2").with(TestJwt.admin(1)));
+
+    // then
+    result.andExpect(status().isOk()).andExpect(jsonPath("$.id").value(2));
+  }
+
+  @Test
   @DisplayName("GET /recommendations: параметры уходят в сервис, порядок ответа сохраняется")
   void getRecommendations_passesParametersAndKeepsOrder() throws Exception {
     // given
@@ -297,6 +470,13 @@ class BookingControllerTest {
     // then
     result.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_REQUEST"));
     verifyNoInteractions(roomRecommendationService);
+  }
+
+  private static MockHttpServletRequestBuilder postBooking(String body) {
+    return post("/api/bookings")
+        .with(TestJwt.user(2))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body);
   }
 
   private static RoomResponse room(Long id, int timesBooked) {
