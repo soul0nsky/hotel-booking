@@ -26,8 +26,14 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+  // security.md §«Открытые пути»: без api-docs агрегатор Swagger на Gateway не заберёт спецификацию
+  private static final String[] PUBLIC_PATHS = {
+    "/actuator/health/**", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"
+  };
+
   @Bean
-  public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+  public SecurityFilterChain securityFilterChain(
+      HttpSecurity http, SecurityErrorHandler securityErrorHandler) throws Exception {
     return http.csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
@@ -38,12 +44,19 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/auth/**")
                     .permitAll()
-                    .requestMatchers("/actuator/health/**")
+                    .requestMatchers(PUBLIC_PATHS)
                     .permitAll()
                     .anyRequest()
                     .authenticated())
         .oauth2ResourceServer(
-            rs -> rs.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
+            rs ->
+                rs.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
+                    .authenticationEntryPoint(securityErrorHandler)
+                    .accessDeniedHandler(securityErrorHandler))
+        .exceptionHandling(
+            ex ->
+                ex.authenticationEntryPoint(securityErrorHandler)
+                    .accessDeniedHandler(securityErrorHandler))
         .build();
   }
 

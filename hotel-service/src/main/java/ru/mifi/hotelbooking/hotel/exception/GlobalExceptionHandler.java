@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -41,12 +42,27 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
   private static final String TRACE_ID_KEY = "traceId";
+  private static final String RETRY_AFTER_SECONDS = "1";
 
   private final Clock clock;
 
   @ExceptionHandler(DomainException.class)
   public ResponseEntity<ErrorDto> handleDomain(DomainException ex, HttpServletRequest request) {
     return build(ex.getCode(), ex.getMessage(), request, null);
+  }
+
+  // CannotAcquireLockException — подкласс; LOCK_TIMEOUT H2 короче read-timeout Booking, поэтому
+  // Booking получает 503 и ретраит, а не уходит в тайм-аут (ADR-004)
+  @ExceptionHandler(PessimisticLockingFailureException.class)
+  public ResponseEntity<ErrorDto> handleLockTimeout(
+      PessimisticLockingFailureException ex, HttpServletRequest request) {
+    log.warn("Row lock not acquired on {} {}", request.getMethod(), request.getRequestURI());
+    ResponseEntity<ErrorDto> response =
+        build(ErrorCode.ROOM_BUSY, "Room is busy, retry later", request, null);
+    return ResponseEntity.status(response.getStatusCode())
+        .header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(response.getBody());
   }
 
   // @PreAuthorize бросает исключение из контроллера: без своего обработчика его поймал бы

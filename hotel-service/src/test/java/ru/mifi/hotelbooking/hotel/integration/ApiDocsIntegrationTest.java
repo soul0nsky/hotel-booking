@@ -4,7 +4,6 @@ import static org.hamcrest.Matchers.hasKey;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static ru.mifi.hotelbooking.hotel.support.Jwts.user;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,11 +21,12 @@ class ApiDocsIntegrationTest {
   @Autowired private MockMvc mockMvc;
 
   @Test
-  @DisplayName("/v3/api-docs описывает все эндпойнты волны 1 и схему bearerAuth")
+  @DisplayName(
+      "/v3/api-docs описывает все эндпойнты Hotel, включая INTERNAL и статистику, и схему bearerAuth")
   void apiDocs_listsAllEndpointsAndBearerScheme() throws Exception {
     // when
-    // токен нужен, пока открытые пути не настроены цепочкой безопасности T-004
-    var result = mockMvc.perform(get("/v3/api-docs").with(user()));
+    // без токена: security.md открывает спецификацию для агрегатора Swagger на Gateway
+    var result = mockMvc.perform(get("/v3/api-docs"));
 
     // then
     result
@@ -43,6 +43,13 @@ class ApiDocsIntegrationTest {
         .andExpect(jsonPath("$.paths['/api/rooms/{id}']", hasKey("delete")))
         .andExpect(jsonPath("$.paths['/api/rooms/recommend']", hasKey("get")))
         .andExpect(jsonPath("$.paths['/api/rooms/{id}'].delete.responses", hasKey("409")))
+        .andExpect(jsonPath("$.paths['/api/rooms/{id}/confirm-availability']", hasKey("post")))
+        .andExpect(
+            jsonPath(
+                "$.paths['/api/rooms/{id}/confirm-availability'].post.responses", hasKey("503")))
+        .andExpect(jsonPath("$.paths['/api/rooms/{id}/release']", hasKey("post")))
+        .andExpect(jsonPath("$.paths['/api/hotels/{id}/stats']", hasKey("get")))
+        .andExpect(jsonPath("$.paths['/api/hotels/stats']", hasKey("get")))
         .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
   }
 }
