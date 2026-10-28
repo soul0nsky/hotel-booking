@@ -10,3 +10,12 @@ eureka:
 booking:
   reaper:
     enabled: false
+
+# Без таймера OPEN → HALF_OPEN: CircuitBreaker.reset() (resilience4j 2.2.0) не отменяет таймер
+# прежнего OPEN, и через 10 с он переводил в HALF_OPEN breaker уже другого теста. Ленивый переход
+# по следующему вызову тестам не мешает: ни один не ждёт 10 с.
+resilience4j:
+  circuitbreaker:
+    instances:
+      hotel:
+        automatic-transition-from-open-to-half-open-enabled: false
