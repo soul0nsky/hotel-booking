@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: gateway
+  # Без этого MDC (traceId, spanId) пуст в реактивных цепочках (ADR-008).
+  reactor:
+    context-propagation: auto
   security:
     oauth2:
       resourceserver:
@@ -27,6 +30,15 @@ hotelbooking:
   security:
     jwt:
       issuer: booking-service
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
 
 eureka:
   client:
