@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +29,8 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import ru.mifi.hotelbooking.booking.client.dto.RecommendQuery;
+import ru.mifi.hotelbooking.booking.client.dto.RoomResponse;
 import ru.mifi.hotelbooking.booking.dto.BookingResponse;
 import ru.mifi.hotelbooking.booking.dto.PageResponse;
 import ru.mifi.hotelbooking.booking.entity.BookingStatus;
@@ -36,6 +39,7 @@ import ru.mifi.hotelbooking.booking.exception.NotFoundException;
 import ru.mifi.hotelbooking.booking.repository.UserRepository;
 import ru.mifi.hotelbooking.booking.security.AuthenticatedUser;
 import ru.mifi.hotelbooking.booking.service.BookingQueryService;
+import ru.mifi.hotelbooking.booking.service.RoomRecommendationService;
 import ru.mifi.hotelbooking.booking.support.TestJwt;
 import ru.mifi.hotelbooking.booking.support.TestSecurityConfig;
 
@@ -59,6 +63,7 @@ class BookingControllerTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private BookingQueryService bookingQueryService;
+  @MockitoBean private RoomRecommendationService roomRecommendationService;
 
   /** Резолвер текущего пользователя проверяет, что пользователь из uid ещё существует. */
   @MockitoBean private UserRepository userRepository;
@@ -251,5 +256,50 @@ class BookingControllerTest {
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.error").value("NOT_FOUND"))
         .andExpect(jsonPath("$.path").value("/api/nothing-here"));
+  }
+
+  @Test
+  @DisplayName("GET /recommendations: параметры уходят в сервис, порядок ответа сохраняется")
+  void getRecommendations_passesParametersAndKeepsOrder() throws Exception {
+    // given
+    RecommendQuery query =
+        new RecommendQuery(LocalDate.parse("2026-11-07"), LocalDate.parse("2026-11-09"), 3L, 2, 5);
+    given(roomRecommendationService.recommend(query)).willReturn(List.of(room(9L, 0), room(4L, 3)));
+
+    // when
+    var result =
+        mockMvc.perform(
+            get("/api/bookings/recommendations")
+                .param("startDate", "2026-11-07")
+                .param("endDate", "2026-11-09")
+                .param("hotelId", "3")
+                .param("minCapacity", "2")
+                .param("limit", "5")
+                .with(TestJwt.user(2)));
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(9))
+        .andExpect(jsonPath("$[1].id").value(4));
+  }
+
+  @Test
+  @DisplayName("GET /recommendations без endDate — 400 BAD_REQUEST, Hotel не вызывается")
+  void getRecommendations_missingEndDate_returns400() throws Exception {
+    // given
+    var request =
+        get("/api/bookings/recommendations").param("startDate", "2026-11-07").with(TestJwt.user(2));
+
+    // when
+    var result = mockMvc.perform(request);
+
+    // then
+    result.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("BAD_REQUEST"));
+    verifyNoInteractions(roomRecommendationService);
+  }
+
+  private static RoomResponse room(Long id, int timesBooked) {
+    return new RoomResponse(id, 3L, String.valueOf(id), 2, BigDecimal.TEN, true, timesBooked);
   }
 }
