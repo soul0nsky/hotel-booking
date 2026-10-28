@@ -52,7 +52,7 @@ public class HotelServiceImpl implements HotelService {
     RequestGuards.requireAllowedSort(pageable, SORTABLE_FIELDS);
     return PageResponse.from(
         hotelRepository
-            .search(blankToNull(city), blankToNull(name), pageable)
+            .search(blankToNull(city), escapeLike(blankToNull(name)), pageable)
             .map(hotelMapper::toResponse));
   }
 
@@ -74,9 +74,8 @@ public class HotelServiceImpl implements HotelService {
   @Override
   @Transactional
   public void delete(Long id) {
-    if (!hotelRepository.existsById(id)) {
-      throw NotFoundException.hotel(id);
-    }
+    // строка отеля первой: параллельное удаление того же отеля ждёт здесь, а не на номерах
+    hotelRepository.findLockedById(id).orElseThrow(() -> NotFoundException.hotel(id));
     // без блокировки параллельный confirm вставил бы резервацию, которую удалит каскад
     List<Room> lockedRooms = roomRepository.findAllLockedByHotelId(id);
     LocalDate today = LocalDate.now(clock);
@@ -91,6 +90,14 @@ public class HotelServiceImpl implements HotelService {
 
   private Hotel getHotel(Long id) {
     return hotelRepository.findById(id).orElseThrow(() -> NotFoundException.hotel(id));
+  }
+
+  // без экранирования "%" в name совпадал бы с любым отелем, "_" — с любым символом
+  static String escapeLike(String value) {
+    if (value == null) {
+      return null;
+    }
+    return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
   }
 
   private static String blankToNull(String value) {

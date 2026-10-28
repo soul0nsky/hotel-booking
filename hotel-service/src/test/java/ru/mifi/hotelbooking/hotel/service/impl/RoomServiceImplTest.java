@@ -208,6 +208,21 @@ class RoomServiceImplTest {
   }
 
   @Test
+  @DisplayName("available=false с неполной парой дат — не ошибка: даты не проверяются")
+  void findAll_unavailableWithOnlyStartDate_doesNotValidateDates() {
+    // given
+    var criteria = new RoomSearchCriteria(null, null, false, START, null);
+    given(roomRepository.search(false, null, null, PAGE)).willReturn(new PageImpl<>(List.of()));
+
+    // when
+    var page = roomService.findAll(criteria, PAGE);
+
+    // then
+    assertThat(page.content()).isEmpty();
+    verify(roomRepository).search(false, null, null, PAGE);
+  }
+
+  @Test
   @DisplayName("Рекомендации: limit превращается в первую страницу такого размера")
   void recommend_validDates_passesLimit() {
     // given

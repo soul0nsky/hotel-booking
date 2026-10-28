@@ -14,10 +14,14 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import ru.mifi.hotelbooking.hotel.dto.HotelRequest;
+import ru.mifi.hotelbooking.hotel.dto.HotelStatsResponse;
+import ru.mifi.hotelbooking.hotel.dto.RoomRef;
 import ru.mifi.hotelbooking.hotel.dto.RoomResponse;
 import ru.mifi.hotelbooking.hotel.dto.RoomSearchCriteria;
+import ru.mifi.hotelbooking.hotel.dto.RoomStats;
 import ru.mifi.hotelbooking.hotel.service.HotelService;
 import ru.mifi.hotelbooking.hotel.service.RoomService;
+import ru.mifi.hotelbooking.hotel.service.StatsService;
 
 /**
  * Единственный тест на профиле demo (ADR-009): сиды из contracts/seeds.md грузятся и согласованы.
@@ -35,6 +39,7 @@ class DemoSeedIntegrationTest {
   @Autowired private JdbcTemplate jdbcTemplate;
   @Autowired private RoomService roomService;
   @Autowired private HotelService hotelService;
+  @Autowired private StatsService statsService;
 
   @Test
   @DisplayName("Сиды загружены: 3 отеля, 12 номеров, 9 резерваций (8 ACTIVE)")
@@ -85,6 +90,22 @@ class DemoSeedIntegrationTest {
 
     // then
     assertThat(rooms).extracting(RoomResponse::number).containsExactly("103", "102", "101");
+  }
+
+  @Test
+  @DisplayName(
+      "Сценарий seeds.md: статистика отеля 2 за 30 дней — 201 загружен, 202–204 простаивают")
+  void demoProfile_hotelStatsScenario() {
+    // when
+    HotelStatsResponse stats = statsService.hotelStats(2L, null, null);
+
+    // then
+    assertThat(stats.rooms())
+        .filteredOn(room -> room.number().equals("201"))
+        .extracting(RoomStats::occupiedNights)
+        .containsExactly(5L);
+    assertThat(stats.occupiedRoomNights()).isEqualTo(5);
+    assertThat(stats.idleRooms()).extracting(RoomRef::number).containsExactly("202", "203", "204");
   }
 
   @Test

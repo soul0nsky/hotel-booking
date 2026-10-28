@@ -1,8 +1,11 @@
 package ru.mifi.hotelbooking.hotel.config;
 
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.DisplayName;
@@ -11,20 +14,41 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import ru.mifi.hotelbooking.hotel.entity.Room;
+import ru.mifi.hotelbooking.hotel.repository.HotelRepository;
+import ru.mifi.hotelbooking.hotel.repository.RoomRepository;
+import ru.mifi.hotelbooking.hotel.repository.RoomReservationRepository;
+import ru.mifi.hotelbooking.hotel.support.TestData;
 import ru.mifi.hotelbooking.hotel.support.TestJwtKeys;
 
+/**
+ * Боевая цепочка безопасности без тестовой подмены: настоящие токены, подписанные тестовой парой
+ * ключей. Часы — системные: {@code JwtTimestampValidator} сверяет exp с текущим временем.
+ */
 @SpringBootTest(properties = "eureka.client.enabled=false")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class SecurityConfigTest {
 
+  private static final String RELEASE_BODY =
+      """
+      {"bookingId":1,"requestId":"1:1"}
+      """;
+
   @Autowired private MockMvc mockMvc;
+  @Autowired private HotelRepository hotelRepository;
+  @Autowired private RoomRepository roomRepository;
+  @Autowired private RoomReservationRepository reservationRepository;
+  @Autowired private JdbcTemplate jdbcTemplate;
 
   @DynamicPropertySource
   static void jwtProperties(DynamicPropertyRegistry registry) {
@@ -136,6 +160,145 @@ class SecurityConfigTest {
 
     // then
     result.andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  @DisplayName("Без токена — 401 UNAUTHORIZED в формате ErrorDto и WWW-Authenticate: Bearer")
+  void hotels_noToken_returns401ErrorDto() throws Exception {
+    // when
+    ResultActions result = mockMvc.perform(get("/api/hotels"));
+
+    // then
+    result
+        .andExpect(status().isUnauthorized())
+        .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")))
+        .andExpect(jsonPath("$.status").value(401))
+        .andExpect(jsonPath("$.error").value("UNAUTHORIZED"))
+        .andExpect(jsonPath("$.path").value("/api/hotels"));
+  }
+
+  @Test
+  @DisplayName(
+      "USER-токен на ADMIN-метод — 403 ErrorDto: @EnableMethodSecurity боевого конфига работает")
+  void createHotel_userToken_returns403ErrorDto() throws Exception {
+    // given
+    String token = TestJwtKeys.token(TestJwtKeys.ISSUER, "USER");
+
+    // when
+    ResultActions result =
+        mockMvc.perform(
+            post("/api/hotels")
+                .header(bearer(), token(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Отель\",\"address\":\"Адрес\",\"city\":\"Казань\"}"));
+
+    // then
+    result
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.status").value(403))
+        .andExpect(jsonPath("$.error").value("FORBIDDEN"))
+        .andExpect(jsonPath("$.path").value("/api/hotels"));
+  }
+
+  @Test
+  @DisplayName("Спецификация /v3/api-docs открыта без токена — её забирает агрегатор Gateway")
+  void apiDocs_noToken_returns200() throws Exception {
+    // when
+    ResultActions result = mockMvc.perform(get("/v3/api-docs"));
+
+    // then
+    result.andExpect(status().isOk()).andExpect(jsonPath("$.openapi").exists());
+  }
+
+  @Test
+  @DisplayName("Swagger UI открыт без токена")
+  void swaggerUi_noToken_isNotUnauthorized() throws Exception {
+    // when
+    ResultActions result = mockMvc.perform(get("/swagger-ui/index.html"));
+
+    // then
+    result.andExpect(status().isOk());
+  }
+
+  @Test
+  @DisplayName("USER и ADMIN на INTERNAL release напрямую в Hotel — 403 ErrorDto (ADR-003)")
+  void release_userAndAdminTokens_return403() throws Exception {
+    // given
+    String user = TestJwtKeys.token(TestJwtKeys.ISSUER, "USER");
+    String admin = TestJwtKeys.token(TestJwtKeys.ISSUER, "ADMIN");
+
+    // when
+    ResultActions asUser = mockMvc.perform(release(1L, user));
+    ResultActions asAdmin = mockMvc.perform(release(1L, admin));
+
+    // then
+    asUser.andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FORBIDDEN"));
+    asAdmin.andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FORBIDDEN"));
+  }
+
+  @Test
+  @DisplayName("Сервисный токен на INTERNAL release — 200")
+  void release_serviceToken_returns200() throws Exception {
+    // given
+    TestData data =
+        new TestData(hotelRepository, roomRepository, reservationRepository, jdbcTemplate);
+    data.clear();
+    Room room = data.room(data.hotel("Тестовый"), "101", 0, true);
+    String service = TestJwtKeys.token(TestJwtKeys.ISSUER, "SERVICE");
+
+    // when
+    ResultActions result = mockMvc.perform(release(room.getId(), service));
+
+    // then
+    result.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("RELEASED"));
+  }
+
+  @Test
+  @DisplayName("Сервисный токен на пользовательские GET /api/rooms и /api/rooms/{id} — 403")
+  void rooms_serviceToken_returns403() throws Exception {
+    // given
+    String service = TestJwtKeys.token(TestJwtKeys.ISSUER, "SERVICE");
+
+    // when
+    ResultActions list = mockMvc.perform(get("/api/rooms").header(bearer(), token(service)));
+    ResultActions one = mockMvc.perform(get("/api/rooms/1").header(bearer(), token(service)));
+
+    // then
+    list.andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FORBIDDEN"));
+    one.andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FORBIDDEN"));
+  }
+
+  @Test
+  @DisplayName("За Gateway Location строится от X-Forwarded-*: указывает на адрес Gateway")
+  void createHotel_forwardedHeaders_locationPointsToGateway() throws Exception {
+    // given
+    String admin = TestJwtKeys.token(TestJwtKeys.ISSUER, "ADMIN");
+
+    // when
+    ResultActions result =
+        mockMvc.perform(
+            post("/api/hotels")
+                .header(bearer(), token(admin))
+                .header("X-Forwarded-Proto", "https")
+                .header("X-Forwarded-Host", "gateway.example")
+                .header("X-Forwarded-Port", "8080")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Отель\",\"address\":\"Адрес\",\"city\":\"Казань\"}"));
+
+    // then
+    result
+        .andExpect(status().isCreated())
+        .andExpect(
+            header()
+                .string(
+                    HttpHeaders.LOCATION, startsWith("https://gateway.example:8080/api/hotels/")));
+  }
+
+  private static MockHttpServletRequestBuilder release(Long roomId, String token) {
+    return post("/api/rooms/{id}/release", roomId)
+        .header(bearer(), token(token))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(RELEASE_BODY);
   }
 
   private static String bearer() {
