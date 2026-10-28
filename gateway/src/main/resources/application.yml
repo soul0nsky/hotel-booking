@@ -4,6 +4,11 @@ server:
 spring:
   application:
     name: gateway
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          public-key-location: classpath:keys/public.pem
   cloud:
     gateway:
       server:
@@ -17,6 +22,11 @@ spring:
               uri: lb://hotel-service
               predicates:
                 - Path=/api/hotels/**,/api/rooms/**
+
+hotelbooking:
+  security:
+    jwt:
+      issuer: booking-service
 
 eureka:
   client:
