@@ -12,6 +12,7 @@ import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
@@ -20,7 +21,8 @@ import reactor.core.publisher.Mono;
  *
  * <p>Глобальный фильтр выполняется для любого запроса, нашедшего маршрут, поэтому проксирование без
  * прохождения блока невозможно. Путь сравнивается после нормализации, а не по шаблону маршрута:
- * иначе {@code /release/}, {@code //} и регистр обходят блок.
+ * иначе {@code /release/}, {@code //} и регистр обходят блок. 404 бросается исключением, чтобы тело
+ * ({@code ErrorDto}) формировал тот же обработчик, что и для пути без маршрута.
  */
 @Component
 public class InternalPathBlockFilter implements GlobalFilter, Ordered {
@@ -30,8 +32,7 @@ public class InternalPathBlockFilter implements GlobalFilter, Ordered {
   @Override
   public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
     if (isInternalPath(exchange.getRequest().getURI().getRawPath())) {
-      exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
-      return exchange.getResponse().setComplete();
+      return Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
     return chain.filter(exchange);
   }
