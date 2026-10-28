@@ -67,7 +67,10 @@ public class RoomServiceImpl implements RoomService {
   @Transactional(readOnly = true)
   public PageResponse<RoomResponse> findAll(RoomSearchCriteria criteria, Pageable pageable) {
     RequestGuards.requireAllowedSort(pageable, SORTABLE_FIELDS);
-    RequestGuards.requireDatePair(criteria.startDate(), criteria.endDate());
+    // для available=false даты игнорируются (контракт) — и неполная пара не ошибка
+    if (criteria.available()) {
+      RequestGuards.requireDatePair(criteria.startDate(), criteria.endDate());
+    }
     return PageResponse.from(search(criteria, pageable).map(roomMapper::toResponse));
   }
 

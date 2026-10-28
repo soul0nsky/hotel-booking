@@ -143,10 +143,10 @@ class HotelServiceImplTest {
 
   @Test
   @DisplayName(
-      "Удаление: сначала блокировка номеров, проверка на «сегодня» из Clock, затем удаление")
-  void delete_noActiveReservations_locksRoomsThenDeletes() {
+      "Удаление: блокировка отеля, затем номеров, проверка на «сегодня» из Clock, удаление")
+  void delete_noActiveReservations_locksHotelThenRoomsThenDeletes() {
     // given
-    given(hotelRepository.existsById(1L)).willReturn(true);
+    given(hotelRepository.findLockedById(1L)).willReturn(Optional.of(hotel(1L, "О", "А", "Г")));
     given(roomRepository.findAllLockedByHotelId(1L)).willReturn(List.of());
     given(
             reservationRepository.existsByRoomHotelIdAndStatusAndEndDateAfter(
@@ -158,6 +158,7 @@ class HotelServiceImplTest {
 
     // then
     InOrder order = inOrder(roomRepository, reservationRepository, hotelRepository);
+    order.verify(hotelRepository).findLockedById(1L);
     order.verify(roomRepository).findAllLockedByHotelId(1L);
     order
         .verify(reservationRepository)
@@ -169,7 +170,7 @@ class HotelServiceImplTest {
   @DisplayName("Удаление отеля с будущей ACTIVE-резервацией — HOTEL_HAS_ACTIVE_RESERVATIONS")
   void delete_activeReservation_throwsConflict() {
     // given
-    given(hotelRepository.existsById(1L)).willReturn(true);
+    given(hotelRepository.findLockedById(1L)).willReturn(Optional.of(hotel(1L, "О", "А", "Г")));
     given(
             reservationRepository.existsByRoomHotelIdAndStatusAndEndDateAfter(
                 1L, ReservationStatus.ACTIVE, TODAY))
@@ -187,11 +188,26 @@ class HotelServiceImplTest {
   @DisplayName("Удаление несуществующего отеля — HOTEL_NOT_FOUND, блокировок нет")
   void delete_missing_throwsNotFound() {
     // given
-    given(hotelRepository.existsById(9L)).willReturn(false);
+    given(hotelRepository.findLockedById(9L)).willReturn(Optional.empty());
 
     // when / then
     assertThatThrownBy(() -> hotelService.delete(9L)).isInstanceOf(NotFoundException.class);
     verifyNoInteractions(roomRepository, reservationRepository);
+  }
+
+  @Test
+  @DisplayName("Фильтр name: % и _ экранируются и ищутся буквально")
+  void findAll_nameWithWildcards_escapesLikePattern() {
+    // given
+    var pageable = PageRequest.of(0, 20, Sort.by("id"));
+    given(hotelRepository.search(null, "50!%!_off!!", pageable))
+        .willReturn(new PageImpl<>(List.of()));
+
+    // when
+    hotelService.findAll(null, "50%_off!", pageable);
+
+    // then
+    verify(hotelRepository).search(null, "50!%!_off!!", pageable);
   }
 
   private static Hotel hotel(Long id, String name, String address, String city) {

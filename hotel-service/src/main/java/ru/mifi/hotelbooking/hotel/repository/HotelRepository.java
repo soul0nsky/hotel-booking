@@ -1,10 +1,13 @@
 package ru.mifi.hotelbooking.hotel.repository;
 
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -12,11 +15,12 @@ import ru.mifi.hotelbooking.hotel.entity.Hotel;
 
 public interface HotelRepository extends JpaRepository<Hotel, Long> {
 
+  // name приходит экранированным: '!' — escape-символ для % и _ (см. HotelServiceImpl)
   @Query(
       """
       select h from Hotel h
       where (:city is null or lower(h.city) = lower(:city))
-        and (:name is null or lower(h.name) like lower(concat('%', :name, '%')))
+        and (:name is null or lower(h.name) like lower(concat('%', :name, '%')) escape '!')
       """)
   Page<Hotel> search(@Param("city") String city, @Param("name") String name, Pageable pageable);
 
@@ -24,6 +28,10 @@ public interface HotelRepository extends JpaRepository<Hotel, Long> {
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query("delete from Hotel h where h.id = :id")
   void deleteHotelById(@Param("id") Long id);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select h from Hotel h where h.id = :id")
+  Optional<Hotel> findLockedById(@Param("id") Long id);
 
   @Query(
       value =

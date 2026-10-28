@@ -1,6 +1,7 @@
 package ru.mifi.hotelbooking.hotel.support;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,10 +28,16 @@ public class TestData {
   }
 
   public Hotel hotel(String name) {
+    return hotel(name, "Москва", null);
+  }
+
+  /** {@code createdAt = null} — выставит слушатель от бина Clock. */
+  public Hotel hotel(String name, String city, Instant createdAt) {
     Hotel hotel = new Hotel();
     hotel.setName(name);
     hotel.setAddress("ул. Тестовая, 1");
-    hotel.setCity("Москва");
+    hotel.setCity(city);
+    hotel.setCreatedAt(createdAt);
     return hotelRepository.save(hotel);
   }
 

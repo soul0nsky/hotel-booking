@@ -81,6 +81,41 @@ class RoomSearchIntegrationTest {
   }
 
   @Test
+  @DisplayName("hotelId отсекает номера чужого отеля — с датами и без")
+  void findAll_byHotelId_excludesOtherHotelsRooms() {
+    // given
+    Room own = data.room(hotel, "101", 0, true);
+    Hotel other = data.hotel("Другой");
+    data.room(other, "101", 0, true);
+
+    // when
+    var withoutDates =
+        roomService.findAll(new RoomSearchCriteria(hotel.getId(), null, true, null, null), BY_ID);
+    var withDates =
+        roomService.findAll(
+            new RoomSearchCriteria(hotel.getId(), null, true, day(1), day(2)), BY_ID);
+
+    // then
+    assertThat(withoutDates.content()).extracting(RoomResponse::id).containsExactly(own.getId());
+    assertThat(withDates.content()).extracting(RoomResponse::id).containsExactly(own.getId());
+  }
+
+  @Test
+  @DisplayName("available=false с одной датой из пары — не 400: даты игнорируются")
+  void findAll_unavailableWithIncompleteDatePair_ignoresDates() {
+    // given
+    Room repair = data.room(hotel, "102", 0, false);
+
+    // when
+    var page =
+        roomService.findAll(
+            new RoomSearchCriteria(hotel.getId(), null, false, null, day(2)), BY_ID);
+
+    // then
+    assertThat(page.content()).extracting(RoomResponse::id).containsExactly(repair.getId());
+  }
+
+  @Test
   @DisplayName("RELEASED-резервация не занимает номер")
   void findAll_releasedReservation_roomIsFree() {
     // given

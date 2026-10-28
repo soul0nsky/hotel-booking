@@ -223,6 +223,19 @@ class RoomControllerTest {
   }
 
   @Test
+  @DisplayName("SERVICE на пользовательский список и карточку номера: 403")
+  void findAllAndFindById_service_returns403() throws Exception {
+    // when
+    var list = mockMvc.perform(get("/api/rooms").with(service()));
+    var one = mockMvc.perform(get("/api/rooms/1").with(service()));
+
+    // then
+    list.andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FORBIDDEN"));
+    one.andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FORBIDDEN"));
+    verifyNoInteractions(roomService);
+  }
+
+  @Test
   @DisplayName("Дата не в ISO-формате: 400 BAD_REQUEST")
   void findAll_malformedDate_returns400() throws Exception {
     // when
