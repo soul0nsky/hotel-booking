@@ -11,7 +11,6 @@ import java.security.interfaces.RSAPrivateCrtKey;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.RSAPublicKeySpec;
-import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,11 +28,6 @@ public class JwtConfig {
     RSAPrivateKey privateKey = readPrivateKey(properties);
     RSAKey jwk = new RSAKey.Builder(derivePublicKey(privateKey)).privateKey(privateKey).build();
     return new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(jwk)));
-  }
-
-  @Bean
-  public Clock clock() {
-    return Clock.systemUTC();
   }
 
   private static RSAPrivateKey readPrivateKey(JwtProperties properties) throws IOException {

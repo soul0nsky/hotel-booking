@@ -4,6 +4,19 @@ server:
 spring:
   application:
     name: booking-service
+  profiles:
+    default: demo
+  datasource:
+    url: jdbc:h2:mem:booking;DB_CLOSE_DELAY=-1
+  jpa:
+    hibernate.ddl-auto: validate
+    open-in-view: false
+  flyway:
+    locations: classpath:db/migration          # профиль demo добавляет classpath:db/seed
+  data:
+    web:
+      pageable:
+        max-page-size: 100
   security:
     oauth2:
       resourceserver:
@@ -21,3 +34,15 @@ eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka
+
+booking:
+  reaper:
+    enabled: false                             # reaper появится в волне 2
+
+---
+spring:
+  config:
+    activate:
+      on-profile: demo
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
