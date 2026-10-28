@@ -5,13 +5,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.FeignException;
 import java.io.IOException;
 import java.net.HttpRetryException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import ru.mifi.hotelbooking.booking.exception.DomainException;
 import ru.mifi.hotelbooking.booking.exception.ErrorCode;
+import ru.mifi.hotelbooking.booking.exception.FieldErrorDto;
 import ru.mifi.hotelbooking.booking.exception.HotelClientException;
 import ru.mifi.hotelbooking.booking.exception.HotelUnavailableException;
 import ru.mifi.hotelbooking.booking.exception.RoomConflictException;
@@ -47,7 +50,7 @@ class HotelErrorMapper {
       return new HotelClientException(ErrorCode.ROOM_NOT_FOUND, status, error.message());
     }
     if (status == HttpStatus.BAD_REQUEST.value() && badRequestPassesThrough) {
-      return new HotelClientException(ErrorCode.BAD_REQUEST, status, error.message());
+      return badRequest(error);
     }
     log.error(
         "hotel {} rejected the call, check Booking configuration: status={} code={} message={}",
@@ -56,6 +59,19 @@ class HotelErrorMapper {
         error.code(),
         error.message());
     return new HotelClientException(ErrorCode.INTERNAL_ERROR, status, "Unexpected error");
+  }
+
+  /**
+   * Код и {@code fieldErrors} Hotel доходят до клиента: иначе {@code limit=0} давал бы безликий
+   * {@code BAD_REQUEST} без указания поля (ревью T-005, F8).
+   */
+  private static HotelClientException badRequest(HotelError error) {
+    int status = HttpStatus.BAD_REQUEST.value();
+    if (ErrorCode.VALIDATION_FAILED.name().equals(error.code())) {
+      return new HotelClientException(
+          ErrorCode.VALIDATION_FAILED, status, error.message(), error.fieldErrors());
+    }
+    return new HotelClientException(ErrorCode.BAD_REQUEST, status, error.message());
   }
 
   /**
@@ -74,12 +90,26 @@ class HotelErrorMapper {
     try {
       JsonNode body = objectMapper.readTree(ex.contentUTF8());
       if (body != null && body.hasNonNull("error")) {
-        return new HotelError(body.path("error").asText(), body.path("message").asText(null));
+        return new HotelError(
+            body.path("error").asText(), body.path("message").asText(null), fieldErrors(body));
       }
     } catch (IOException | RuntimeException e) {
       log.debug("hotel error body is not an ErrorDto", e);
     }
-    return new HotelError(null, "Hotel service responded with status " + ex.status());
+    return new HotelError(null, "Hotel service responded with status " + ex.status(), null);
+  }
+
+  private static List<FieldErrorDto> fieldErrors(JsonNode body) {
+    JsonNode items = body.path("fieldErrors");
+    if (!items.isArray()) {
+      return null;
+    }
+    List<FieldErrorDto> result = new ArrayList<>();
+    items.forEach(
+        item ->
+            result.add(
+                new FieldErrorDto(item.path("field").asText(null), item.path("message").asText())));
+    return result;
   }
 
   /** Неизвестный код 409 — всё равно конфликт номера; клиенту не отдаём код вне errors.md. */
@@ -91,5 +121,5 @@ class HotelErrorMapper {
         .orElse(ErrorCode.ROOM_ALREADY_BOOKED);
   }
 
-  private record HotelError(String code, String message) {}
+  private record HotelError(String code, String message, List<FieldErrorDto> fieldErrors) {}
 }
