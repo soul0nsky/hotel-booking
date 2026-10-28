@@ -4,6 +4,23 @@ server:
 spring:
   application:
     name: hotel-service
+  profiles:
+    default: demo
+  datasource:
+    # LOCK_TIMEOUT < read-timeout Booking (2000 мс): ожидание блокировки номера завершится 503 ROOM_BUSY раньше
+    url: jdbc:h2:mem:hotel;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=1000
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    locations: classpath:db/migration
+  data:
+    web:
+      pageable:
+        max-page-size: 100
   security:
     oauth2:
       resourceserver:
@@ -19,3 +36,11 @@ eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka
+
+---
+spring:
+  config:
+    activate:
+      on-profile: demo
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed

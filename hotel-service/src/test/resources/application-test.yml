@@ -1,0 +1,9 @@
+# профиль тестов: без сидов (их добавляет только demo) и без Eureka
+spring:
+  datasource:
+    # своя БД на каждый тестовый контекст: in-memory H2 с одним именем общая на всю JVM
+    url: jdbc:h2:mem:hotel-test-${random.uuid};DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=1000
+
+eureka:
+  client:
+    enabled: false
