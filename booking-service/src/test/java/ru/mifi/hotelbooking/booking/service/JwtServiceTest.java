@@ -25,7 +25,7 @@ class JwtServiceTest {
 
   @Test
   @DisplayName("Токен подписан dev-ключом, проверяется keys/public.pem и несёт claims ADR-002")
-  void issue_spikeUser_containsAdrClaims() throws Exception {
+  void issue_user_containsAdrClaims() throws Exception {
     // given
     JwtProperties properties =
         new JwtProperties(
@@ -35,13 +35,13 @@ class JwtServiceTest {
             new JwtConfig().jwtEncoder(properties), properties, Clock.fixed(NOW, ZoneOffset.UTC));
 
     // when
-    String token = jwtService.issue("spike-user", 1L, List.of("USER"));
+    String token = jwtService.issue("alice", 1L, List.of("USER"));
 
     // then
     Jwt jwt = NimbusJwtDecoder.withPublicKey(readPublicKey()).build().decode(token);
     assertThat(jwt.getHeaders()).containsEntry("alg", "RS256");
     assertThat(jwt.getClaimAsString("iss")).isEqualTo("booking-service");
-    assertThat(jwt.getSubject()).isEqualTo("spike-user");
+    assertThat(jwt.getSubject()).isEqualTo("alice");
     assertThat(jwt.<Long>getClaim("uid")).isEqualTo(1L);
     assertThat(jwt.getClaimAsStringList("roles")).containsExactly("USER");
     assertThat(jwt.getIssuedAt()).isEqualTo(NOW);

@@ -6,8 +6,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 
 /**
- * Включает {@code @PreAuthorize} в тестах, пока в прод-коде нет {@code @EnableMethodSecurity}
- * (T-004), и фиксирует часы.
+ * Включает {@code @PreAuthorize} в срезах {@code @WebMvcTest}, которые не поднимают прод-{@code
+ * SecurityConfig}, и фиксирует часы. Прод-конфигурацию проверяет {@code SecurityConfigTest} — без
+ * этого класса.
  */
 @TestConfiguration
 @EnableMethodSecurity

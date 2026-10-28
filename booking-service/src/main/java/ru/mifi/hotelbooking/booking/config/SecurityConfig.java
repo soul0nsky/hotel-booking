@@ -1,6 +1,8 @@
 package ru.mifi.hotelbooking.booking.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.DispatcherType;
+import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,17 +19,25 @@ import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import ru.mifi.hotelbooking.booking.security.SecurityErrorHandler;
 
 /**
  * Booking выпускает токены и сам же их проверяет (ADR-002): Gateway — не единственная линия защиты.
- * Без токена открыты только вход и health.
+ * Без токена открыты регистрация, вход и служебные пути из security.md «Открытые пути»: агрегатор
+ * Swagger на Gateway забирает спецификацию без токена.
  */
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
 
   @Bean
-  public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+  public SecurityErrorHandler securityErrorHandler(ObjectMapper objectMapper, Clock clock) {
+    return new SecurityErrorHandler(objectMapper, clock);
+  }
+
+  @Bean
+  public SecurityFilterChain securityFilterChain(
+      HttpSecurity http, SecurityErrorHandler errorHandler) throws Exception {
     return http.csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
@@ -36,14 +46,24 @@ public class SecurityConfig {
                     // Иначе ответ 400/403 при error-dispatch на /error превращается в 401.
                     .dispatcherTypeMatchers(DispatcherType.ERROR)
                     .permitAll()
-                    .requestMatchers(HttpMethod.POST, "/api/auth/**")
+                    .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login")
                     .permitAll()
-                    .requestMatchers("/actuator/health/**")
+                    .requestMatchers(
+                        "/actuator/health/**",
+                        "/actuator/info",
+                        "/v3/api-docs/**",
+                        "/swagger-ui/**",
+                        "/swagger-ui.html")
                     .permitAll()
                     .anyRequest()
                     .authenticated())
+        .exceptionHandling(
+            e -> e.authenticationEntryPoint(errorHandler).accessDeniedHandler(errorHandler))
         .oauth2ResourceServer(
-            rs -> rs.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
+            rs ->
+                rs.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
+                    .authenticationEntryPoint(errorHandler)
+                    .accessDeniedHandler(errorHandler))
         .build();
   }
 
