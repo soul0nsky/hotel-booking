@@ -1,5 +1,6 @@
 package ru.mifi.hotelbooking.booking.exception;
 
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.time.Clock;
@@ -46,6 +47,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(DomainException.class)
   public ResponseEntity<ErrorDto> handleDomain(DomainException ex, HttpServletRequest request) {
     return respond(ex.getCode(), ex.getMessage(), request.getRequestURI(), null);
+  }
+
+  /** Breaker {@code hotel} открыт: Hotel не вызывался, для клиента это тот же 503 (ADR-005). */
+  @ExceptionHandler(CallNotPermittedException.class)
+  public ResponseEntity<ErrorDto> handleCallNotPermitted(
+      CallNotPermittedException ex, HttpServletRequest request) {
+    return respond(
+        ErrorCode.HOTEL_UNAVAILABLE, "Hotel service is unavailable", request.getRequestURI(), null);
   }
 
   @ExceptionHandler(ConstraintViolationException.class)
