@@ -5,7 +5,6 @@ import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import ru.mifi.hotelbooking.booking.dto.AuthResponse;
 import ru.mifi.hotelbooking.booking.dto.CreateUserRequest;
 import ru.mifi.hotelbooking.booking.dto.LoginRequest;
@@ -56,8 +55,11 @@ public class AuthServiceImpl implements AuthService {
     return issueToken(created.username(), created.id(), created.role());
   }
 
+  /**
+   * Без {@code @Transactional}: у {@code findByUsername} своя короткая транзакция, а BCrypt (~0,1
+   * с) не должен держать соединение пула.
+   */
   @Override
-  @Transactional(readOnly = true)
   public AuthResponse login(LoginRequest request) {
     Optional<User> user = userRepository.findByUsername(request.username());
     String hash = user.map(User::getPassword).orElse(dummyHash);

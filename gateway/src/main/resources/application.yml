@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: gateway
+  profiles:
+    default: demo
   # Без этого MDC (traceId, spanId) пуст в реактивных цепочках (ADR-008).
   reactor:
     context-propagation: auto
@@ -16,6 +18,12 @@ spring:
     gateway:
       server:
         webflux:
+          # В Gateway 4.3.x бин XForwardedHeadersFilter создаётся, только если задан trusted-proxies
+          # (защита от подделки X-Forwarded-* клиентом): без него X-Forwarded-* в сервисы не уходят
+          # вовсе, и Location ответа 201 указывает на адрес сервиса, а не Gateway. Заголовки
+          # добавляются только для клиентов с адресом из regex — для учебного стенда это localhost
+          # и частные подсети (docker compose); в проде — адреса своего балансировщика.
+          trusted-proxies: '127\.0\.0\.1|0:0:0:0:0:0:0:1|10\..*|172\.(1[6-9]|2[0-9]|3[01])\..*|192\.168\..*'
           # Маршруты документации переписывают путь, и Gateway вывел бы из этого X-Forwarded-Prefix
           # (/hotel-service); сервис с forward-headers подставил бы его в servers спецификации,
           # а API-пути на Gateway префикса не имеют.
@@ -65,6 +73,12 @@ management:
   tracing:
     sampling:
       probability: 1.0
+  # security.md «Открытые пути»: /actuator/health/** и /actuator/info; по умолчанию открыт только
+  # health, и /actuator/info отвечал бы 404
+  endpoints:
+    web:
+      exposure:
+        include: health,info
 
 # ADR-008: имя сервиса и traceId/spanId — в шаблоне уровня; свои блоки Boot (имя приложения и
 # correlationId) отключены, чтобы они не дублировались в строке.
@@ -73,6 +87,14 @@ logging:
   pattern:
     level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
     correlation: ""
+
+---
+# DEBUG только для демо-стенда: в остальных профилях три строки на каждый запрос — шум
+spring:
+  config:
+    activate:
+      on-profile: demo
+logging:
   level:
     # строка «Route matched» на каждый запрос — по ней видно traceId Gateway
     org.springframework.cloud.gateway.handler.RoutePredicateHandlerMapping: DEBUG

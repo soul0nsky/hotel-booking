@@ -4,16 +4,20 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -160,6 +164,47 @@ class SecurityConfigTest {
 
     // then
     result.andExpect(status().isUnauthorized());
+  }
+
+  @ParameterizedTest(name = "{0} {1}")
+  @CsvSource({
+    "POST, /api/rooms/1/confirm-availability",
+    "POST, /api/rooms/1/release",
+    "GET, /api/hotels/1/stats",
+    "GET, /api/hotels/stats"
+  })
+  @DisplayName("Пути резерваций и статистики без токена — 401 UNAUTHORIZED в ErrorDto")
+  void reservationAndStatsPaths_noToken_return401ErrorDto(String method, String path)
+      throws Exception {
+    // given — запрос без заголовка Authorization
+
+    // when
+    ResultActions result = mockMvc.perform(request(HttpMethod.valueOf(method), path));
+
+    // then
+    result
+        .andExpect(status().isUnauthorized())
+        .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")))
+        .andExpect(jsonPath("$.status").value(401))
+        .andExpect(jsonPath("$.error").value("UNAUTHORIZED"))
+        .andExpect(jsonPath("$.path").value(path));
+  }
+
+  // security.md: /api/auth/** открыт только в booking и gateway; в Hotel таких путей нет
+  @Test
+  @DisplayName("POST /api/auth/login в Hotel без токена — 401, путь не открыт")
+  void authLogin_noToken_returns401() throws Exception {
+    // given — запрос без заголовка Authorization
+
+    // when
+    ResultActions result =
+        mockMvc.perform(
+            post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{}"));
+
+    // then
+    result
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
   }
 
   @Test

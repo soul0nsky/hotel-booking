@@ -13,6 +13,8 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,7 +29,11 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import ru.mifi.hotelbooking.booking.entity.Role;
+import ru.mifi.hotelbooking.booking.entity.User;
 import ru.mifi.hotelbooking.booking.repository.UserRepository;
+import ru.mifi.hotelbooking.booking.security.ServiceTokenProvider;
+import ru.mifi.hotelbooking.booking.service.JwtService;
 
 /**
  * Прод-конфигурация безопасности без {@code TestSecurityConfig}: здесь {@code @PreAuthorize}
@@ -45,6 +51,8 @@ class SecurityConfigTest {
   @Autowired private MockMvc mockMvc;
   @Autowired private JwtEncoder jwtEncoder;
   @Autowired private UserRepository userRepository;
+  @Autowired private JwtService jwtService;
+  @Autowired private ServiceTokenProvider serviceTokenProvider;
 
   @AfterEach
   void cleanUp() {
@@ -148,6 +156,91 @@ class SecurityConfigTest {
     result.andExpect(status().isOk());
   }
 
+  // Проверка удалённого пользователя стоит в конвертере JWT, а не в резолвере текущего
+  // пользователя: /api/users резолвер не использует, и раньше такой токен давал здесь 200.
+  @Test
+  @DisplayName("Токен удалённого ADMIN на /api/users — 401 UNAUTHORIZED в ErrorDto")
+  void getUsers_tokenOfDeletedAdmin_returns401ErrorDto() throws Exception {
+    // given
+    User admin = saveUser("root", Role.ADMIN);
+    String token = jwtService.issue(admin.getUsername(), admin.getId(), List.of("ADMIN"));
+    userRepository.delete(admin);
+
+    // when
+    ResultActions result =
+        mockMvc.perform(get(USERS).header(HttpHeaders.AUTHORIZATION, bearer(token)));
+
+    // then
+    result
+        .andExpect(status().isUnauthorized())
+        .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+        .andExpect(jsonPath("$.status").value(401))
+        .andExpect(jsonPath("$.error").value("UNAUTHORIZED"))
+        .andExpect(jsonPath("$.path").value(USERS));
+  }
+
+  @Test
+  @DisplayName("Токен существующего ADMIN на /api/users — 200")
+  void getUsers_tokenOfExistingAdmin_returns200() throws Exception {
+    // given
+    User admin = saveUser("root", Role.ADMIN);
+    String token = jwtService.issue(admin.getUsername(), admin.getId(), List.of("ADMIN"));
+
+    // when
+    ResultActions result =
+        mockMvc.perform(get(USERS).header(HttpHeaders.AUTHORIZATION, bearer(token)));
+
+    // then
+    result.andExpect(status().isOk());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {USERS, BOOKINGS})
+  @DisplayName("Сервисный токен без uid — 403 по роли, а не 401 проверки удалённого пользователя")
+  void serviceToken_withoutUid_returns403NotUnauthorized(String path) throws Exception {
+    // given
+    String token = serviceTokenProvider.token();
+
+    // when
+    ResultActions result =
+        mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, bearer(token)));
+
+    // then
+    result.andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FORBIDDEN"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/actuator/circuitbreakers", "/actuator/retries"})
+  @DisplayName("Actuator breaker'ов и ретраев: USER — 403 FORBIDDEN в ErrorDto")
+  void resilienceActuator_user_returns403ErrorDto(String path) throws Exception {
+    // given
+    var user = jwt().authorities(new SimpleGrantedAuthority("ROLE_USER"));
+
+    // when
+    ResultActions result = mockMvc.perform(get(path).with(user));
+
+    // then
+    result
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.status").value(403))
+        .andExpect(jsonPath("$.error").value("FORBIDDEN"))
+        .andExpect(jsonPath("$.path").value(path));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/actuator/circuitbreakers", "/actuator/retries"})
+  @DisplayName("Actuator breaker'ов и ретраев: ADMIN — 200")
+  void resilienceActuator_admin_returns200(String path) throws Exception {
+    // given
+    var admin = jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+
+    // when
+    ResultActions result = mockMvc.perform(get(path).with(admin));
+
+    // then
+    result.andExpect(status().isOk());
+  }
+
   @Test
   @DisplayName("/v3/api-docs без токена — 200: агрегатор Swagger на Gateway забирает спецификацию")
   void apiDocs_noToken_returns200() throws Exception {
@@ -187,6 +280,14 @@ class SecurityConfigTest {
             .getResponse()
             .getContentAsString();
     return JsonPath.read(response, "$.accessToken");
+  }
+
+  private User saveUser(String username, Role role) {
+    User user = new User();
+    user.setUsername(username);
+    user.setPassword("$2a$10$notUsedByTheseTestsBecauseTokensAreIssuedDirectly.");
+    user.setRole(role);
+    return userRepository.save(user);
   }
 
   private String signWithIssuer(String issuer) {

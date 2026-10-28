@@ -27,11 +27,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -302,8 +305,9 @@ class ReservationIntegrationTest {
   }
 
   @Test
-  @DisplayName("Нет номера: confirm и release — 404 ROOM_NOT_FOUND")
-  void confirmAndRelease_missingRoom_return404() {
+  @ExtendWith(OutputCaptureExtension.class)
+  @DisplayName("Нет номера: confirm и release — 404 ROOM_NOT_FOUND, исход записан в лог INFO")
+  void confirmAndRelease_missingRoom_return404(CapturedOutput output) {
     // when
     String confirm =
         outcome(
@@ -316,6 +320,9 @@ class ReservationIntegrationTest {
     // then
     assertThat(confirm).isEqualTo("ROOM_NOT_FOUND");
     assertThat(release).isEqualTo("ROOM_NOT_FOUND");
+    assertThat(output)
+        .contains("confirm room 999999 booking 1 request 1:999999: ROOM_NOT_FOUND")
+        .contains("release room 999999 booking 1 request 1:999999: ROOM_NOT_FOUND");
   }
 
   @Test

@@ -51,9 +51,6 @@ logging:
   pattern:
     level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
     correlation: ""
-  level:
-    # строка на каждый запрос (метод и путь, без заголовков) — по ней видно traceId Hotel
-    org.springframework.web.servlet.DispatcherServlet: DEBUG
 
 ---
 spring:
@@ -62,3 +59,8 @@ spring:
       on-profile: demo
   flyway:
     locations: classpath:db/migration,classpath:db/seed
+# DEBUG только для демо-стенда: в остальных профилях строка на каждый запрос — шум
+logging:
+  level:
+    # строка на каждый запрос (метод и путь, без заголовков) — по ней видно traceId Hotel
+    org.springframework.web.servlet.DispatcherServlet: DEBUG

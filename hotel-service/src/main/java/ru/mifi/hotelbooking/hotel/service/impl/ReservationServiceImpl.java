@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import ru.mifi.hotelbooking.hotel.dto.ConfirmAvailabilityRequest;
 import ru.mifi.hotelbooking.hotel.dto.ReleaseRequest;
 import ru.mifi.hotelbooking.hotel.dto.ReservationResponse;
+import ru.mifi.hotelbooking.hotel.exception.NotFoundException;
 import ru.mifi.hotelbooking.hotel.service.ReservationService;
 
 /**
@@ -62,6 +63,10 @@ public class ReservationServiceImpl implements ReservationService {
           roomId,
           bookingId,
           requestId);
+      throw ex;
+    } catch (NotFoundException ex) {
+      log.info(
+          "{} room {} booking {} request {}: ROOM_NOT_FOUND", step, roomId, bookingId, requestId);
       throw ex;
     }
   }
