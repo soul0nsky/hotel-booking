@@ -1,0 +1,51 @@
+# ADR-005. Вызовы Booking → Hotel: OpenFeign + Resilience4J (Timeout, Retry, CircuitBreaker)
+
+**Статус:** принято, детали подтверждены спайком · **Критерий:** 2
+
+## Контекст
+ТЗ: тайм-аут и ограниченное число повторов с увеличивающимся интервалом, при исчерпании —
+компенсация (:103); последовательность локальных транзакций, без глобальных (:102).
+Рубрика 2 на 5 баллов — «Retry/Timeout/CircuitBreaker на взаимодействии с Hotel» (:212).
+Курс: OpenFeign (module_06:145, :460), Circuit Breaker с Resilience4J по умолчанию (module_06:141–143).
+
+## Решение
+- Клиент: `spring-cloud-starter-openfeign`, `@FeignClient(name = "hotel-service")` — адрес из
+  Eureka, балансировка Spring Cloud LoadBalancer.
+- Тайм-ауты Feign: `spring.cloud.openfeign.client.config.hotel-service.connect-timeout=1000`,
+  `read-timeout=2000` (мс). Собственный `Retryer` Feign не используется (по умолчанию
+  `Retryer.NEVER_RETRY`) (проверено по коду OpenFeign 4.3.3).
+- Устойчивость: `spring-cloud-starter-circuitbreaker-resilience4j` **+ `spring-boot-starter-aop`**
+  (без AspectJ аннотации молча игнорируются) + аннотации Resilience4J
+  `@Retry` и `@CircuitBreaker` на методах адаптера `HotelClientAdapter` (обёртка над Feign-клиентом).
+  - Адаптер переводит ответы Hotel в доменные исключения: 409 → `RoomConflictException`,
+    прочие 4xx → `HotelClientException`; 5xx, 503 `ROOM_BUSY`, тайм-аут, ошибка соединения →
+    `HotelUnavailableException`.
+  - Retry (instance `hotel`): `maxAttempts=3`, `waitDuration=200ms`, экспоненциальный backoff ×2;
+    `retryExceptions` — только `HotelUnavailableException`; `ignoreExceptions` —
+    `RoomConflictException`, `HotelClientException`, `CallNotPermittedException`.
+  - CircuitBreaker (instance `hotel`): `slidingWindowSize=10`, `minimumNumberOfCalls=5`
+    (по умолчанию 100 — breaker не открылся бы), `failureRateThreshold=50`,
+    `waitDurationInOpenState=10s`; `ignoreExceptions` — `RoomConflictException`,
+    `HotelClientException` (бизнес-отказ «номер занят» — не сбой Hotel).
+  - Порядок: Retry снаружи CircuitBreaker — `RetryAspect` order `LOWEST_PRECEDENCE-5`,
+    `CircuitBreakerAspect` `LOWEST_PRECEDENCE-4` (проверено по коду Resilience4J 2.2.0).
+  - **`release` — отдельный instance `hotelRelease`: только Retry, без CircuitBreaker.**
+    Компенсация нужнее всего именно когда Hotel сбоит и breaker открыт; не дошедший release
+    добирает reaper (ADR-004).
+- Сага в `BookingSagaService` — три шага, каждый в своей локальной транзакции:
+  1. `@Transactional` создать PENDING → коммит;
+  2. вне транзакции вызвать `confirmAvailability` (Retry+CB+Timeout);
+  3. `@Transactional` → CONFIRMED; при исключении/исчерпании → CANCELLED и `release` (instance
+     `hotelRelease`; если не прошёл — WARN с `bookingId`, `hotel_released=false`, добирает reaper).
+     После 409 release тоже вызывается — блокировки не было, но вызов идемпотентен и безвреден.
+- Ключевые шаги логируются с `bookingId`/`requestId` в MDC (ADR-008).
+
+## Последствия
+- Повторы безопасны благодаря `requestId` (ADR-004).
+- Тестируется WireMock-ом: 500 → ретраи → CANCELLED; задержка > read-timeout → CANCELLED;
+  повтор `requestId` → одна бронь.
+
+## Отклонено
+- `RestClient`/`WebClient` вручную — больше кода, курс показывает Feign.
+- Глобальная транзакция (XA/2PC) — запрещена ТЗ (:102).
+- Брокер сообщений (асинхронная сага) — не требуется, +инфраструктура.
