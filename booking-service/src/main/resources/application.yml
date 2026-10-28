@@ -4,6 +4,18 @@ server:
 spring:
   application:
     name: booking-service
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          public-key-location: classpath:keys/public.pem
+
+hotelbooking:
+  security:
+    jwt:
+      issuer: booking-service
+      private-key-location: classpath:keys/dev-private.pem
+      ttl: 1h
 
 eureka:
   client:
