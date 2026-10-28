@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
@@ -29,6 +30,8 @@ import ru.mifi.hotelbooking.gateway.support.TestJwtKeys;
  * Что Gateway передаёт сервису в X-Forwarded-*: настоящий HTTP до заглушки Hotel. Заглушка — {@code
  * HttpServer} из JDK (WireMock в модуле нет), адрес отдаёт SimpleDiscoveryClient вместо Eureka.
  */
+// тайм-аут — как в ApiDocsAggregationTest: первый запрос в свежем контексте идёт по холодному пути
+@AutoConfigureWebTestClient(timeout = "30s")
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = "eureka.client.enabled=false")
