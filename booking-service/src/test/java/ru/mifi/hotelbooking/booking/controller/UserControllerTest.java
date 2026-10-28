@@ -38,7 +38,6 @@ import ru.mifi.hotelbooking.booking.dto.UserResponse;
 import ru.mifi.hotelbooking.booking.entity.Role;
 import ru.mifi.hotelbooking.booking.exception.ConflictException;
 import ru.mifi.hotelbooking.booking.exception.NotFoundException;
-import ru.mifi.hotelbooking.booking.repository.UserRepository;
 import ru.mifi.hotelbooking.booking.service.UserService;
 import ru.mifi.hotelbooking.booking.support.TestJwt;
 import ru.mifi.hotelbooking.booking.support.TestSecurityConfig;
@@ -57,9 +56,6 @@ class UserControllerTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private UserService userService;
-
-  /** Зависимость резолвера текущего пользователя, который @WebMvcTest поднимает всегда. */
-  @MockitoBean private UserRepository userRepository;
 
   @Test
   @DisplayName("ADMIN получает страницу пользователей в PageResponse")

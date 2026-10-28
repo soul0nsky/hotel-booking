@@ -48,7 +48,7 @@ class AuthControllerTest {
 
   @MockitoBean private AuthService authService;
 
-  /** Зависимость резолвера текущего пользователя, который @WebMvcTest поднимает всегда. */
+  /** Зависимость конвертера JWT из импортированного прод-{@code SecurityConfig}. */
   @MockitoBean private UserRepository userRepository;
 
   @Test
