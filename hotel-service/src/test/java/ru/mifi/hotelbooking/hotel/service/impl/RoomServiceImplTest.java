@@ -253,7 +253,7 @@ class RoomServiceImplTest {
   @DisplayName("PATCH на номер, занятый другим номером отеля — ROOM_NUMBER_TAKEN")
   void update_numberTakenByOtherRoom_throwsConflict() {
     // given
-    given(roomRepository.findById(1L)).willReturn(Optional.of(room(1L, 0)));
+    given(roomRepository.findLockedById(1L)).willReturn(Optional.of(room(1L, 0)));
     given(roomRepository.existsByHotelIdAndNumberAndIdNot(1L, "102", 1L)).willReturn(true);
 
     // when / then
@@ -266,7 +266,7 @@ class RoomServiceImplTest {
   @DisplayName("PATCH меняет только переданные поля, timesBooked не трогает")
   void update_partialRequest_changesOnlyGivenFields() {
     // given
-    given(roomRepository.findById(1L)).willReturn(Optional.of(room(1L, 2)));
+    given(roomRepository.findLockedById(1L)).willReturn(Optional.of(room(1L, 2)));
 
     // when
     var response =
@@ -278,6 +278,19 @@ class RoomServiceImplTest {
     assertThat(response.pricePerNight()).isEqualByComparingTo("9000.00");
     assertThat(response.available()).isFalse();
     assertThat(response.timesBooked()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("PATCH несуществующего номера — ROOM_NOT_FOUND")
+  void update_missing_throwsNotFound() {
+    // given
+    given(roomRepository.findLockedById(99L)).willReturn(Optional.empty());
+
+    // when / then
+    assertThatThrownBy(() -> roomService.update(99L, new RoomPatchRequest(null, 3, null, null)))
+        .isInstanceOf(NotFoundException.class)
+        .extracting(ex -> ((DomainException) ex).getCode())
+        .isEqualTo(ErrorCode.ROOM_NOT_FOUND);
   }
 
   @Test
