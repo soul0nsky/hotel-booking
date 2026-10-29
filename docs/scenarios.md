@@ -307,6 +307,16 @@ user1 видит только свои брони: сначала созданн
 бронь 1 получает **404** `BOOKING_NOT_FOUND` (`Booking 1 not found`) — существование не
 раскрывается; ADMIN видит любую: `{"id":1,"userId":2,"status":"CONFIRMED"}`.
 
+Список постраничный: `page` с нуля, `size` по умолчанию 20, больше 100 не отдаётся (`size=500` → 100).
+У user2 в сидах четыре брони — 3, 4, 6, 8:
+
+```bash
+curl -s "$G/api/bookings?page=1&size=2&sort=id,asc" -H "Authorization: Bearer $USER2_TOKEN" \
+  | jq '{ids: [.content[].id], page, size, totalElements, totalPages}'
+```
+
+**200** `{"ids":[6,8],"page":1,"size":2,"totalElements":4,"totalPages":2}` — вторая страница.
+
 ## 12. Отмена брони
 
 ```bash

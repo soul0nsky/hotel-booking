@@ -158,6 +158,37 @@ class UserAndBookingApiIntegrationTest {
   }
 
   @Test
+  @DisplayName("page и size режут список своих броней, чужие в totalElements не входят")
+  void getBookings_secondPage_returnsRemainingOwn() throws Exception {
+    // given
+    User alice = userRepository.save(user("alice", Role.USER));
+    User bob = userRepository.save(user("bob", Role.USER));
+    bookingRepository.save(booking(alice, BookingStatus.CONFIRMED));
+    bookingRepository.save(booking(alice, BookingStatus.CONFIRMED));
+    Booking aliceThird = bookingRepository.save(booking(alice, BookingStatus.CANCELLED));
+    bookingRepository.save(booking(bob, BookingStatus.CONFIRMED));
+
+    // when
+    var result =
+        mockMvc.perform(
+            get("/api/bookings")
+                .param("page", "1")
+                .param("size", "2")
+                .param("sort", "id,asc")
+                .with(TestJwt.user(alice.getId())));
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.page").value(1))
+        .andExpect(jsonPath("$.size").value(2))
+        .andExpect(jsonPath("$.totalElements").value(3))
+        .andExpect(jsonPath("$.totalPages").value(2))
+        .andExpect(jsonPath("$.content.length()").value(1))
+        .andExpect(jsonPath("$.content[0].id").value(aliceThird.getId()));
+  }
+
+  @Test
   @DisplayName("Сортировка по полю вне белого списка — 400 BAD_REQUEST")
   void getBookings_sortByForbiddenField_returns400() throws Exception {
     // given

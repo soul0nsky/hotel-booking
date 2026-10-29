@@ -132,6 +132,49 @@ class BookingControllerTest {
   }
 
   @Test
+  @DisplayName("page и size передаются в сервис, поля страницы — в ответе")
+  void getBookings_pageAndSize_passedToService() throws Exception {
+    // given
+    given(bookingQueryService.findOwn(eq(2L), eq(null), any()))
+        .willReturn(new PageResponse<>(List.of(BOOKING_2), 1, 2, 3, 2));
+    ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+
+    // when
+    var result =
+        mockMvc.perform(
+            get("/api/bookings").param("page", "1").param("size", "2").with(TestJwt.user(2)));
+
+    // then
+    result
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.page").value(1))
+        .andExpect(jsonPath("$.size").value(2))
+        .andExpect(jsonPath("$.totalElements").value(3))
+        .andExpect(jsonPath("$.totalPages").value(2));
+    verify(bookingQueryService).findOwn(eq(2L), eq(null), pageable.capture());
+    assertThat(pageable.getValue().getPageNumber()).isEqualTo(1);
+    assertThat(pageable.getValue().getPageSize()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("size > 100 обрезается до 100, а не отвергается")
+  void getBookings_sizeOver100_isCappedTo100() throws Exception {
+    // given
+    given(bookingQueryService.findOwn(eq(2L), eq(null), any()))
+        .willReturn(new PageResponse<>(List.of(), 0, 100, 0, 0));
+    ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+
+    // when
+    mockMvc
+        .perform(get("/api/bookings").param("size", "500").with(TestJwt.user(2)))
+        .andExpect(status().isOk());
+
+    // then
+    verify(bookingQueryService).findOwn(eq(2L), eq(null), pageable.capture());
+    assertThat(pageable.getValue().getPageSize()).isEqualTo(100);
+  }
+
+  @Test
   @DisplayName("Неизвестный status — 400 BAD_REQUEST")
   void getBookings_unknownStatus_returns400() throws Exception {
     // given
