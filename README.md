@@ -87,7 +87,7 @@ flowchart LR
 - **JDK 17 или новее** (`java -version`). Проверено на JDK 17 и 21.
 - **Maven 3.9+** (`mvn -v`). Внешние библиотеки отдельно ставить не нужно: Maven скачивает все
   зависимости из Maven Central при первой сборке (нужен доступ в интернет; дальше — из `~/.m2`).
-- Для сценариев из `docs/scenarios.md`: `curl`, `jq`, `date` (GNU или macOS),
+- Для сценариев из `docs/scenarios.md`: `curl`, `jq` 1.6+,
   `uuidgen` (или `cat /proc/sys/kernel/random/uuid` в Linux).
 - Свободные порты 8761, 8080, 8081, 8082.
 

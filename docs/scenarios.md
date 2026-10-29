@@ -15,7 +15,7 @@
 ```bash
 G=http://localhost:8080
 JSON='Content-Type: application/json'
-D() { date -d "+$1 days" +%F 2>/dev/null || date -v+"$1"d +%F; }   # дата через N дней (GNU/macOS)
+D() { jq -nr --argjson n "$1" 'now + $n * 86400 | strflocaltime("%Y-%m-%d")'; }   # дата через N дней
 login() {
   curl -s -X POST $G/api/auth/login -H "$JSON" \
     -d "{\"username\":\"$1\",\"password\":\"$2\"}" | jq -r .accessToken

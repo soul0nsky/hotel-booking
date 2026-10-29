@@ -3,13 +3,13 @@
 **Статус:** принято (подтверждено спайками сборки) · **Критерии:** 10, 11, 14
 
 ## Контекст
-- ТЗ рекомендует Java 17+, Spring Boot 3.5.x, Spring Cloud по BOM (:44–46).
+- ТЗ рекомендует Java 17+, Spring Boot 3.5.x, Spring Cloud по BOM.
 - Факт 2026-10-23: start.spring.io **больше не предлагает Boot 3.5.x** (только 4.0.9+);
   в Maven Central есть `spring-boot-dependencies` 3.5.16 и `spring-cloud-dependencies` 2025.0.3
   (последние патчи линий) (по `maven-metadata.xml`).
-- Релиз-трейн для Boot 3.5 — 2025.0.x Northfields (module_06:434); совместимость подтверждена
+- Релиз-трейн для Boot 3.5 — 2025.0.x Northfields (курс, модуль 6); совместимость подтверждена
   таблицей spring.io/projects/spring-cloud. Там же 2025.0.x помечен как
-  **end of life**: патчей безопасности больше нет. Для учебного проекта и по ТЗ (:45) приемлемо;
+  **end of life**: патчей безопасности больше нет. Для учебного проекта и по ТЗ приемлемо;
   в README оговорено.
 - В BOM 2025.0.3: Gateway 4.3.5, OpenFeign 4.3.3, CircuitBreaker 3.3.3 (Resilience4J 2.2.0);
   Boot 3.5.16 → Spring Framework 6.2.19, Micrometer Tracing 1.5.12 (по содержимому BOM).
@@ -20,15 +20,21 @@
   `gateway`, `hotel-service`, `booking-service`. Каркас пишется руками, не через Initializr.
 - Родитель — `spring-boot-starter-parent:3.5.16`; в `dependencyManagement` импорт BOM
   `spring-cloud-dependencies:2025.0.3`.
-- **Java 17 как target** (`java.version=17` → `maven.compiler.release=17`), локально собирается JDK 21. Возможности 18+ не используем. Причина — проверяющий может иметь только JDK 17 (минимум ТЗ :44). `groupId` — `ru.mifi.hotelbooking`.
+- **Java 17 как target** (`java.version=17` → `maven.compiler.release=17`), локально собирается JDK 21. Возможности 18+ не используем. Причина — проверяющий может иметь только JDK 17 (минимум ТЗ). `groupId` — `ru.mifi.hotelbooking`.
 - Lombok + MapStruct через `annotationProcessorPaths` в порядке: lombok →
   lombok-mapstruct-binding → mapstruct-processor.
 - Spotless (google-java-format) — `spotless:check` привязан к `verify`: неотформатированный
   код не собирается (критерий 11 «единый форматтер/линтер»).
-- Порты: Eureka 8761 (module_06:823), Gateway 8080, Hotel 8081, Booking 8082.
-- Gateway: `spring-cloud-starter-gateway-server-webflux` (module_06:1569).
+- Порты: Eureka 8761 (курс, модуль 6), Gateway 8080, Hotel 8081, Booking 8082.
+- Gateway: `spring-cloud-starter-gateway-server-webflux` (курс, модуль 6).
 - OpenAPI: springdoc-openapi (webmvc-ui в сервисах, webflux-ui в Gateway), версия 2.8.17 —
   совместима с Boot 3.5.
+- **Общего кода между модулями нет.** Короткие копии в каждом сервисе — осознанно: `ErrorDto`,
+  `FieldErrorDto`, `PageResponse`, сборка тела ошибки (`ErrorDtos`), `SecurityErrorHandler`, белый
+  список полей сортировки, конвертер claim `roles` → `ROLE_*`, проверка `iss`, `OpenApiConfig`,
+  `ClockConfig`; в тестах — `TestJwtKeys`, `PublicKeyFingerprintTest`. Причины: каждый сервис владеет
+  своим контрактом ошибок и меняет его независимо; Gateway на WebFlux не может использовать
+  servlet-код сервисов; копии по 5–40 строк, а общий модуль связал бы релизы и сборку всех сервисов.
 
 ## Проверено в спайке
 - [x] `mvn verify` с Boot 3.5.16 + Cloud 2025.0.3 проходит; план Б — Cloud 2025.0.2
@@ -45,3 +51,4 @@
 ## Отклонено
 - Boot 4.x (последний на Initializr) — ТЗ явно рекомендует 3.5.x; курс и лекции на 3.x.
 - Четыре независимых проекта — нет общей сборки одной командой и общих версий.
+- Общий модуль `common` с DTO ошибок и security-утилитами — см. «Общего кода между модулями нет».

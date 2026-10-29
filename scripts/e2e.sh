@@ -2,7 +2,7 @@
 # функции готовности вызываются косвенно, через wait_until
 # shellcheck disable=SC2317
 # Сквозная проверка живого стенда через Gateway: сценарии docs/scenarios.md, каждый шаг
-# печатает PASS/FAIL, код выхода ≠ 0 при любом FAIL. Нужны bash 3.2+, curl, jq; date — GNU или BSD.
+# печатает PASS/FAIL, код выхода ≠ 0 при любом FAIL. Нужны bash 3.2+, curl, jq 1.6+.
 #
 # Запуск стенда (из корня репозитория, профиль по умолчанию demo — с демо-данными):
 #
@@ -54,15 +54,8 @@ check() {
 for tool in curl jq; do
   command -v "$tool" >/dev/null || { echo "нет $tool" >&2; exit 2; }
 done
-# GNU date (Linux, gdate из coreutils) или BSD date (macOS из коробки)
-if date -d '+1 days' +%F >/dev/null 2>&1; then
-  day() { date -d "+$1 days" +%F; }
-elif date -v+1d +%F >/dev/null 2>&1; then
-  day() { date -v+"$1"d +%F; }
-else
-  echo "date не умеет сдвиг дат ни в стиле GNU (-d), ни в стиле BSD (-v)" >&2
-  exit 2
-fi
+# дата через N дней в местном поясе; через jq, а не date: у GNU и BSD date разные ключи сдвига
+day() { jq -nr --argjson n "$1" 'now + $n * 86400 | strflocaltime("%Y-%m-%d")'; }
 
 uuid() {
   if [[ -r /proc/sys/kernel/random/uuid ]]; then cat /proc/sys/kernel/random/uuid; else
