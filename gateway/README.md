@@ -22,12 +22,12 @@
 
 | Класс | Что делает |
 |---|---|
-| `config.SecurityConfig` | реактивный OAuth2 Resource Server: подпись RS256 публичным ключом, срок, `iss = booking-service` (`JwtIssuerValidator`); без токена открыты `POST /api/auth/**`, health, info, Swagger UI и спецификации; остальное — только с валидным токеном. Роли не проверяет — это делают сервисы |
-| `filter.TraceIdWebFilter` | `WebFilter` с порядком −101 (раньше Security): заголовок `X-Trace-Id` на каждом ответе, включая 401 и 404 без маршрута |
-| `filter.AccessLogWebFilter` | `WebFilter` с порядком −101: строка access-лога `МЕТОД путь -> статус` с traceId на каждый ответ, включая 401 от Security |
+| `config.SecurityConfig` | реактивный OAuth2 Resource Server: подпись RS256 публичным ключом, срок, `iss = booking-service` (`JwtIssuerValidator`); без токена открыты `POST /api/auth/register` и `/api/auth/login`, health, info, Swagger UI и спецификации; остальное — только с валидным токеном. Роли не проверяет — это делают сервисы |
+| `filter.TraceIdWebFilter` | `WebFilter` с порядком −102 (раньше Security, −100): заголовок `X-Trace-Id` на каждом ответе, включая 401 и 404 без маршрута |
+| `filter.AccessLogWebFilter` | `WebFilter` с порядком −101 (после `TraceIdWebFilter`, раньше Security): строка access-лога `МЕТОД путь -> статус` с traceId на каждый ответ, включая 401 от Security |
 | `filter.InternalPathBlockFilter` | `GlobalFilter`: после нормализации пути (декодирование, регистр, `/./`, `/../`, `;параметры`, конечный слэш) запросы к `confirm-availability` и `release` → 404 |
 | `exception.GatewayErrorWebExceptionHandler` | ошибки маршрутизации в `ErrorDto`: 404 `NOT_FOUND`, 503 `SERVICE_UNAVAILABLE` (нет инстанса в Eureka), 500 |
-| `exception.ErrorDtoAuthenticationEntryPoint`, `ErrorDtoAccessDeniedHandler` | 401 (`WWW-Authenticate: Bearer`) и 403 в формате `ErrorDto` |
+| `exception.ErrorDtoAuthenticationEntryPoint` | 401 (`WWW-Authenticate: Bearer`) в формате `ErrorDto`; 403 Gateway не отдаёт — ролей не проверяет |
 | `exception.FirewallRejectedHandler` | запрос, отвергнутый firewall Spring Security (например, `//` в пути), → 400 `ErrorDto` |
 
 ## Конфигурация (`src/main/resources/application.yml`)

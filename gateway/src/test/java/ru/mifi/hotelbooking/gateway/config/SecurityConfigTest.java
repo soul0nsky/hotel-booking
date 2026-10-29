@@ -82,17 +82,31 @@ class SecurityConfigTest {
     response.expectStatus().isUnauthorized();
   }
 
-  @Test
-  @DisplayName("Вход открыт без токена и уходит в lb://booking-service")
-  void postLogin_noToken_routedToLoadBalancer() {
+  @ParameterizedTest
+  @ValueSource(strings = {"/api/auth/register", "/api/auth/login"})
+  @DisplayName("Регистрация и вход открыты без токена и уходят в lb://booking-service")
+  void postAuth_noToken_routedToLoadBalancer(String path) {
     // given
-    URI uri = uri("/api/auth/login");
+    URI uri = uri(path);
 
     // when
     WebTestClient.ResponseSpec response = webTestClient.post().uri(uri).exchange();
 
     // then
     response.expectStatus().isEqualTo(503);
+  }
+
+  @Test
+  @DisplayName("Прочие пути /api/auth без токена — 401, открыты только регистрация и вход")
+  void postOtherAuthPath_noToken_returns401() {
+    // given
+    URI uri = uri("/api/auth/refresh");
+
+    // when
+    WebTestClient.ResponseSpec response = webTestClient.post().uri(uri).exchange();
+
+    // then
+    response.expectStatus().isUnauthorized();
   }
 
   // оба пути должны не только пропускаться Security, но и отвечать

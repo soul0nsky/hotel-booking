@@ -19,8 +19,8 @@ import reactor.core.publisher.Mono;
 @Component
 public class AccessLogWebFilter implements WebFilter, Ordered {
 
-  /** Как у {@link TraceIdWebFilter}: раньше WebFilterChainProxy Security (-100). */
-  private static final int ORDER = -101;
+  /** Сразу после {@link TraceIdWebFilter} и всё ещё раньше Security (-100), чтобы видеть 401. */
+  private static final int ORDER = TraceIdWebFilter.ORDER + 1;
 
   private static final Logger log = LoggerFactory.getLogger(AccessLogWebFilter.class);
 

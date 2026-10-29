@@ -11,7 +11,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
-import ru.mifi.hotelbooking.gateway.exception.ErrorDtoAccessDeniedHandler;
 import ru.mifi.hotelbooking.gateway.exception.ErrorDtoAuthenticationEntryPoint;
 
 /**
@@ -36,27 +35,21 @@ public class SecurityConfig {
 
   @Bean
   public SecurityWebFilterChain securityWebFilterChain(
-      ServerHttpSecurity http,
-      ErrorDtoAuthenticationEntryPoint authenticationEntryPoint,
-      ErrorDtoAccessDeniedHandler accessDeniedHandler) {
+      ServerHttpSecurity http, ErrorDtoAuthenticationEntryPoint authenticationEntryPoint) {
     return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
         .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
         .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
         .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
         .authorizeExchange(this::authorizeExchanges)
         .exceptionHandling(
-            exceptions ->
-                exceptions
-                    .authenticationEntryPoint(authenticationEntryPoint)
-                    .accessDeniedHandler(accessDeniedHandler))
-        .oauth2ResourceServer(
-            rs -> resourceServer(rs, authenticationEntryPoint, accessDeniedHandler))
+            exceptions -> exceptions.authenticationEntryPoint(authenticationEntryPoint))
+        .oauth2ResourceServer(rs -> resourceServer(rs, authenticationEntryPoint))
         .build();
   }
 
   private void authorizeExchanges(ServerHttpSecurity.AuthorizeExchangeSpec exchange) {
     exchange
-        .pathMatchers(HttpMethod.POST, "/api/auth/**")
+        .pathMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login")
         .permitAll()
         .pathMatchers(PUBLIC_PATHS)
         .permitAll()
@@ -67,12 +60,8 @@ public class SecurityConfig {
   // У Resource Server свой entry point для битого токена — без этого 401 придёт без тела.
   private void resourceServer(
       ServerHttpSecurity.OAuth2ResourceServerSpec resourceServer,
-      ErrorDtoAuthenticationEntryPoint authenticationEntryPoint,
-      ErrorDtoAccessDeniedHandler accessDeniedHandler) {
-    resourceServer
-        .jwt(jwt -> {})
-        .authenticationEntryPoint(authenticationEntryPoint)
-        .accessDeniedHandler(accessDeniedHandler);
+      ErrorDtoAuthenticationEntryPoint authenticationEntryPoint) {
+    resourceServer.jwt(jwt -> {}).authenticationEntryPoint(authenticationEntryPoint);
   }
 
   /**

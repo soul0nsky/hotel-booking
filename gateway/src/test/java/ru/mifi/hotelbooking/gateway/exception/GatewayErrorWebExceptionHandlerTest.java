@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
-import org.springframework.security.access.AccessDeniedException;
 import ru.mifi.hotelbooking.gateway.filter.TraceIdWebFilter;
 
 class GatewayErrorWebExceptionHandlerTest {
@@ -89,23 +88,6 @@ class GatewayErrorWebExceptionHandlerTest {
     assertThat(body.has("traceId")).isFalse();
     assertThat(body.has("fieldErrors")).isFalse();
     assertThat(body.get("path").asText()).isEqualTo("/api/hotels");
-  }
-
-  @Test
-  @DisplayName("403 от Security — ErrorDto FORBIDDEN")
-  void accessDeniedHandler_denied_returns403ErrorDto() throws Exception {
-    // given
-    MockServerWebExchange exchange = exchange("/api/hotels");
-    ErrorDtoAccessDeniedHandler accessDeniedHandler = new ErrorDtoAccessDeniedHandler(writer);
-
-    // when
-    accessDeniedHandler.handle(exchange, new AccessDeniedException("denied")).block();
-
-    // then
-    JsonNode body = body(exchange);
-    assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-    assertThat(body.get("status").asInt()).isEqualTo(403);
-    assertThat(body.get("error").asText()).isEqualTo("FORBIDDEN");
   }
 
   private static MockServerWebExchange exchange(String path) {

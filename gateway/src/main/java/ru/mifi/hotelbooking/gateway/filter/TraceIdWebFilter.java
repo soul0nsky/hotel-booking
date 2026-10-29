@@ -25,9 +25,10 @@ public class TraceIdWebFilter implements WebFilter, Ordered {
   public static final String TRACE_ID_ATTRIBUTE = TraceIdWebFilter.class.getName() + ".traceId";
 
   /**
-   * WebFilterChainProxy Spring Security стоит на -100 (WebFluxSecurityConfiguration, не public).
+   * Раньше {@link AccessLogWebFilter} и WebFilterChainProxy Spring Security, который стоит на -100
+   * (WebFluxSecurityConfiguration, не public).
    */
-  private static final int ORDER = -101;
+  static final int ORDER = -102;
 
   private final Tracer tracer;
 

@@ -27,6 +27,7 @@ import reactor.core.publisher.Mono;
 @Component
 public class InternalPathBlockFilter implements GlobalFilter, Ordered {
 
+  // Повторяет INTERNAL_PATHS Hotel: общего кода нет (ADR-006), новое действие вносится в оба списка
   private static final List<String> BLOCKED_ACTIONS = List.of("release", "confirm-availability");
 
   @Override
