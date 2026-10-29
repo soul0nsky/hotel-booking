@@ -384,6 +384,10 @@ grep -h "$TRACE" /tmp/hb-logs/*.log
    Примерно через 1,2–1,3 с — **503**
    `{"error":"HOTEL_UNAVAILABLE","message":"Booking <id> cancelled: Hotel service is unavailable"}`:
    3 попытки confirm и затем 3 попытки компенсации release, обе с паузами 200 и 400 мс.
+   Причина в логе Booking зависит от того, как давно остановлен Hotel. Около минуты Booking ещё
+   помнит его адрес (реестр Eureka клиент обновляет раз в 30 с, список LoadBalancer кэшируется на
+   35 с) и получает `Connection refused`; потом — `Load balancer does not contain an instance for
+   the service hotel-service`. Клиент в обоих случаях получает тот же 503 `HOTEL_UNAVAILABLE`.
 3. Бронь сохранилась со статусом CANCELLED:
 
    ```bash
@@ -394,9 +398,11 @@ grep -h "$TRACE" /tmp/hb-logs/*.log
 4. В логе Booking — WARN на каждый ретрай (`retry hotel: attempt 1 failed …, next in 200 ms`),
    `booking <id> PENDING -> CANCELLED reason=Hotel service is unavailable` и
    `booking <id> release of room=11 failed, reaper will retry`. Повторите шаг 2 с новым
-   `requestId`: каждый запрос даёт breaker до 3 сбоев confirm, а `minimumNumberOfCalls=5`, поэтому
-   CircuitBreaker открывается уже на **2-м** запросе (`circuit breaker hotel: State transition from
-   CLOSED to OPEN`, оставшаяся попытка — `call not permitted`). Следующие запросы получают 503
+   `requestId`: каждый запрос даёт breaker до 3 сбоев confirm, окно — последние 10 вызовов,
+   `minimumNumberOfCalls=5` и порог 50 %, поэтому CircuitBreaker открывается не позже **2-го**
+   запроса (`circuit breaker hotel: State transition from CLOSED to OPEN`, оставшаяся попытка —
+   `call not permitted`). Если в окне уже были сбои (например, от прошлого прогона этого
+   сценария), он откроется и на 1-м. Следующие запросы получают 503
    примерно за 0,6 с: confirm не вызывается, остаются только ретраи release (у компенсации
    breaker нет). Состояние breaker — только с токеном ADMIN (USER — 403):
 
