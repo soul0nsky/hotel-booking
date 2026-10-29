@@ -114,8 +114,10 @@ gateway_routes() {
 }
 
 # Booking видит Hotel не сразу: свой реестр из Eureka (раз в 30 с) и кэш LoadBalancer (35 с). До
-# того вызовы Hotel получают «нет инстанса», и после ретраев breaker hotel открывается. Готово, когда
-# прокси рекомендаций отвечает 200 и breaker снова CLOSED (в HALF_OPEN эти же вызовы его закрывают).
+# того вызовы Hotel получают «нет инстанса», и сбои ретраев остаются в окне breaker hotel. Одного
+# CLOSED мало: с такими сбоями в окне breaker откроется на первых же вызовах сценариев, даже успешных.
+# Готово, когда прокси рекомендаций отвечает 200, breaker CLOSED и в его окне нет сбоев: успешные пробы
+# вытесняют их из окна, а если breaker успел открыться, закрывают его из HALF_OPEN.
 # Actuator circuitbreakers Booking открыт только ADMIN.
 booking_sees_hotel() {
   local token
@@ -124,7 +126,7 @@ booking_sees_hotel() {
     [[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
       "$GATEWAY/api/bookings/recommendations?startDate=$(day 1)&endDate=$(day 2)")" == "200" ]] &&
     [[ "$(curl -s -H "Authorization: Bearer $token" "$BOOKING/actuator/circuitbreakers" |
-      jq -r '.circuitBreakers.hotel.state' 2>/dev/null)" == "CLOSED" ]]
+      jq -r '.circuitBreakers.hotel | "\(.state) \(.failedCalls)"' 2>/dev/null)" == "CLOSED 0" ]]
 }
 
 login() {
@@ -138,7 +140,7 @@ wait_until "booking-service UP" health_up "$BOOKING" || exit 1
 wait_until "gateway UP" health_up "$GATEWAY" || exit 1
 wait_until "Eureka видит gateway, hotel-service, booking-service" eureka_sees_three || exit 1
 wait_until "Gateway маршрутизирует в оба сервиса" gateway_routes || exit 1
-wait_until "Booking видит Hotel, breaker hotel CLOSED" booking_sees_hotel || exit 1
+wait_until "Booking видит Hotel, breaker hotel CLOSED без сбоев в окне" booking_sees_hotel || exit 1
 
 # ---------------------------------------------------------------------------------------------
 echo "== Вход (scenarios §1)"
