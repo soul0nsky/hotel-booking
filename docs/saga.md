@@ -190,7 +190,7 @@ Release идемпотентен и безопасен в любом поряд�
 |---|---|---|
 | Тайм-ауты Feign | `spring.cloud.openfeign.client.config.hotel-service` | `connect-timeout: 1000`, `read-timeout: 2000` (мс); свой `Retryer` Feign не используется |
 | Retry `hotel` | `resilience4j.retry.instances.hotel` | `max-attempts: 3`, `wait-duration: 200ms`, экспоненциально ×2 (200 → 400 мс); повторяется только `HotelUnavailableException` |
-| CircuitBreaker `hotel` | `resilience4j.circuitbreaker.instances.hotel` | окно 10 вызовов, минимум 5, порог 50 % сбоев, OPEN 10 с, затем HALF_OPEN; бизнес-отказы (`RoomConflictException`, `HotelClientException`) сбоем не считаются |
+| CircuitBreaker `hotel` | `resilience4j.circuitbreaker.instances.hotel` | окно 10 вызовов, минимум 5, порог 50 % сбоев, OPEN 10 с, затем HALF_OPEN с 3 пробными вызовами; бизнес-отказы (`RoomConflictException`, `HotelClientException`) сбоем не считаются |
 | Retry `hotelRelease` | `resilience4j.retry.instances.hotelRelease` | те же ретраи, **без** CircuitBreaker: компенсация нужнее всего, когда Hotel сбоит и breaker открыт |
 
 - Retry стоит снаружи CircuitBreaker: каждая попытка учитывается breaker-ом, а

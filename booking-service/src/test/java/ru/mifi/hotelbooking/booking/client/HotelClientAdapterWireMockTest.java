@@ -231,6 +231,41 @@ class HotelClientAdapterWireMockTest {
   }
 
   @Test
+  @DisplayName("HALF_OPEN: три успешные пробы закрывают breaker, после двух он ещё полуоткрыт")
+  void confirm_halfOpenSuccessfulProbes_closeBreaker() {
+    // given
+    breaker().transitionToOpenState();
+    breaker().transitionToHalfOpenState();
+    hotel.stubFor(post(CONFIRM_PATH).willReturn(okJson(reservationJson("ACTIVE"))));
+    adapter.confirm(BOOKING_ID, ROOM_ID, START, END);
+    adapter.confirm(BOOKING_ID, ROOM_ID, START, END);
+    assertThat(breaker().getState()).isEqualTo(CircuitBreaker.State.HALF_OPEN);
+
+    // when
+    adapter.confirm(BOOKING_ID, ROOM_ID, START, END);
+
+    // then
+    assertThat(breaker().getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+  }
+
+  @Test
+  @DisplayName("HALF_OPEN: сбой проб снова открывает breaker")
+  void confirm_halfOpenFailedProbes_reopenBreaker() {
+    // given
+    breaker().transitionToOpenState();
+    breaker().transitionToHalfOpenState();
+    hotel.stubFor(post(CONFIRM_PATH).willReturn(aResponse().withStatus(500)));
+
+    // when
+    var thrown = assertThatThrownBy(() -> adapter.confirm(BOOKING_ID, ROOM_ID, START, END));
+
+    // then
+    thrown.isInstanceOf(HotelUnavailableException.class);
+    assertThat(breaker().getState()).isEqualTo(CircuitBreaker.State.OPEN);
+    hotel.verify(3, postRequestedFor(urlPathEqualTo(CONFIRM_PATH)));
+  }
+
+  @Test
   @DisplayName("confirm: 409 — одна попытка, RoomConflictException с кодом Hotel")
   void confirm_conflict_noRetryAndHotelCode() {
     // given

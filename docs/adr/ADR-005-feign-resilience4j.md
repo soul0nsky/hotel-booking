@@ -28,7 +28,9 @@
     `waitDurationInOpenState=10s`; `ignoreExceptions` — `RoomConflictException`,
     `HotelClientException` (бизнес-отказ «номер занят» — не сбой Hotel);
     `automaticTransitionFromOpenToHalfOpenEnabled=true` (через 10 с OPEN сам переходит в
-    HALF_OPEN, не дожидаясь следующего вызова), `registerHealthIndicator=true` (индикатор breaker
+    HALF_OPEN, не дожидаясь следующего вызова), `permittedNumberOfCallsInHalfOpenState=3` (по
+    умолчанию 10: при редких запросах breaker надолго застрял бы в HALF_OPEN; три успешных пробы
+    закрывают его, сбой проб открывает снова), `registerHealthIndicator=true` (индикатор breaker
     зарегистрирован, но OPEN не переводит `/actuator/health` в DOWN: Hotel лежит, а Booking жив —
     проверено на стенде).
   - Порядок: Retry снаружи CircuitBreaker — `RetryAspect` order `LOWEST_PRECEDENCE-5`,
