@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import ru.mifi.hotelbooking.booking.client.HotelClientAdapter;
 import ru.mifi.hotelbooking.booking.exception.ErrorCode;
 import ru.mifi.hotelbooking.booking.exception.HotelClientException;
+import ru.mifi.hotelbooking.booking.exception.RoomConflictException;
 
 /**
  * Снятие блокировки в Hotel — одно место для саги, отмены пользователем и reaper (docs/saga.md
@@ -28,23 +29,37 @@ public class ReservationReleaser {
   public boolean release(long bookingId, Long roomId) {
     if (roomId == null) {
       log.info("booking {} has no room, nothing to release", bookingId);
-      bookingSteps.markHotelReleased(bookingId);
-      return true;
+    } else if (!releaseInHotel(bookingId, roomId)) {
+      return false;
     }
+    bookingSteps.markHotelReleased(bookingId);
+    return true;
+  }
+
+  /** {@code true}, если Hotel подтвердил, что ACTIVE-резервации брони под этим ключом нет. */
+  private boolean releaseInHotel(long bookingId, long roomId) {
     try {
       hotelClientAdapter.release(bookingId, roomId);
       log.info("booking {} released room={}", bookingId, roomId);
+      return true;
     } catch (HotelClientException ex) {
       if (ex.getCode() != ErrorCode.ROOM_NOT_FOUND) {
         return failed(bookingId, roomId, ex);
       }
       log.info("booking {} room={} no longer exists, nothing to release", bookingId, roomId);
+      return true;
+    } catch (RoomConflictException ex) {
+      // ключ строится из id этой брони: 409 значит, под ним чужая резервация, а нашей нет
+      log.error(
+          "booking {} release of room={} rejected, key belongs to another booking: {}",
+          bookingId,
+          roomId,
+          ex.getMessage());
+      return true;
     } catch (RuntimeException ex) {
       // Любой сбой release — не ошибка запроса клиента: бронь уже отменена, добирает reaper.
       return failed(bookingId, roomId, ex);
     }
-    bookingSteps.markHotelReleased(bookingId);
-    return true;
   }
 
   private static boolean failed(long bookingId, Long roomId, RuntimeException ex) {

@@ -229,8 +229,9 @@ ADMIN видит и отменяет любую бронь.
 - CANCELLED с `hotel_released = false` (release не прошёл) → повторить release.
 
 Release по общему правилу: `room_id IS NULL` → `hotel_released = true` без вызова; ответ 200 или
-404 `ROOM_NOT_FOUND` (номер удалён — блокировки нет) → `hotel_released = true`; иначе WARN и
-следующая попытка через 30 с. Каждое действие логируется с `bookingId`: `booking {} CANCELLED with
+404 `ROOM_NOT_FOUND` (номер удалён — блокировки нет) → `hotel_released = true`; 409 (под ключом
+попытки резервация другой брони — нашей нет, повтор дал бы тот же ответ) → `hotel_released = true` и
+ERROR в лог; иначе WARN и следующая попытка через 30 с. Каждое действие логируется с `bookingId`: `booking {} CANCELLED with
 unreleased room={}, reaper retries release`, затем `booking {} released room={}` или
 `booking {} release of room={} failed, reaper will retry: …`; зависший PENDING —
 `booking {} PENDING -> CANCELLED reason=stuck since … (reaper)`. В тестах reaper

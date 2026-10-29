@@ -170,6 +170,25 @@ class BookingReaperIntegrationTest extends BookingSagaTestBase {
   }
 
   @Test
+  @DisplayName(
+      "Release получил 409 (ключ чужой брони) → hotel_released = true, без вечного повтора")
+  void reap_releaseRejectedWith409_marksReleasedAndStopsRetrying() {
+    // given
+    User alice = user("alice", Role.USER);
+    Booking booking = saveBooking(alice, BookingStatus.CANCELLED, ROOM_ID);
+    stubRelease(ROOM_ID, errorJson(409, "ROOM_ALREADY_BOOKED"));
+
+    // when
+    reaper.reap();
+    reaper.reap();
+
+    // then
+    assertThat(bookingRepository.findById(booking.getId()).orElseThrow().isHotelReleased())
+        .isTrue();
+    assertThat(releaseCalls(ROOM_ID)).as("409 не ретраится, второй проход Hotel не зовёт").isOne();
+  }
+
+  @Test
   @DisplayName("Reaper не трогает CONFIRMED и уже освобождённые CANCELLED")
   void reap_confirmedAndReleased_untouched() {
     // given
