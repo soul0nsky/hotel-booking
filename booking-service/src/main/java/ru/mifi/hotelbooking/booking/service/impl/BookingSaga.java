@@ -156,7 +156,7 @@ public class BookingSaga {
     if (bookingSteps.cancelPending(bookingId, hotelReleased)) {
       log.info("booking {} PENDING -> CANCELLED reason={}", bookingId, reason);
     } else {
-      log.info("booking {} already cancelled by reaper, reason={}", bookingId, reason);
+      log.warn("booking {} already cancelled by reaper, reason={}", bookingId, reason);
     }
   }
 
