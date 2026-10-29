@@ -4,6 +4,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import ru.mifi.hotelbooking.hotel.validation.DateRange;
+import ru.mifi.hotelbooking.hotel.validation.EndDateAfterStartDate;
 
 /** {@code requestId} — ключ попытки {@code "<bookingId>:<roomId>"}, его строит Booking. */
 @EndDateAfterStartDate

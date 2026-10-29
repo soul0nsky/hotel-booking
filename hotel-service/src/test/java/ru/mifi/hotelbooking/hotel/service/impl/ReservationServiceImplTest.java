@@ -41,7 +41,8 @@ class ReservationServiceImplTest {
   }
 
   @Test
-  @DisplayName("Гонка вставок: UNIQUE request_id — повтор в новой транзакции отвечает по п. 2")
+  @DisplayName(
+      "Гонка вставок: UNIQUE request_id — повтор в новой транзакции отвечает как на повтор")
   void confirm_requestIdUniqueViolation_retriesInNewTransaction() {
     // given
     given(transactions.confirm(7L, CONFIRM)).willThrow(requestIdViolation()).willReturn(ACTIVE);
@@ -80,6 +81,18 @@ class ReservationServiceImplTest {
     assertThatThrownBy(() -> reservationService.confirmAvailability(7L, CONFIRM))
         .isSameAs(violation);
     verify(transactions, times(1)).confirm(7L, CONFIRM);
+  }
+
+  @Test
+  @DisplayName("Повторное нарушение UNIQUE после одного повтора уходит клиенту, цикла нет")
+  void confirm_requestIdViolationRepeats_rethrowsAfterOneRetry() {
+    // given
+    var second = requestIdViolation();
+    given(transactions.confirm(7L, CONFIRM)).willThrow(requestIdViolation()).willThrow(second);
+
+    // when / then
+    assertThatThrownBy(() -> reservationService.confirmAvailability(7L, CONFIRM)).isSameAs(second);
+    verify(transactions, times(2)).confirm(7L, CONFIRM);
   }
 
   @Test

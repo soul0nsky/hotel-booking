@@ -4,7 +4,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 
-/** Коды ошибок Hotel из contracts/errors.md; новые — только через правку контракта. */
+/** Коды ошибок Hotel; новые коды — вместе с README §Эндпойнты. */
 @Getter
 @RequiredArgsConstructor
 public enum ErrorCode {

@@ -1,4 +1,4 @@
-package ru.mifi.hotelbooking.hotel.dto;
+package ru.mifi.hotelbooking.hotel.validation;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;

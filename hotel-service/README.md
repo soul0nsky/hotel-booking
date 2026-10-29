@@ -15,12 +15,14 @@
 | Пакет | Ключевые классы |
 |---|---|
 | `controller` | `HotelController`, `RoomController` (CRUD, поиск, `/recommend`), `HotelStatsController` (`/stats`), `ReservationController` (INTERNAL, только `hasRole('SERVICE')`) |
-| `service`, `service.impl` | `HotelServiceImpl`, `RoomServiceImpl`, `StatsServiceImpl` (агрегаты SQL), `ReservationServiceImpl` + `ReservationTransactions` (confirm/release; повтор после нарушения UNIQUE — в новой транзакции), `RequestGuards` (проверки дат и сортировки) |
+| `service`, `service.impl` | `HotelServiceImpl`, `RoomServiceImpl`, `StatsServiceImpl` (агрегаты SQL), `ReservationServiceImpl` + `ReservationTransactions` (confirm/release; повтор после нарушения UNIQUE — в новой транзакции, распознаёт `ConstraintViolations`), `RequestGuards` (проверки дат и сортировки) |
 | `repository` | `RoomRepository.findLockedById` — `@Lock(PESSIMISTIC_WRITE)` строки номера; `HotelRepository`, `RoomReservationRepository` (поиск пересечений, агрегаты статистики) |
 | `entity` | `Hotel`, `Room`, `RoomReservation`, `ReservationStatus` (`ACTIVE`/`RELEASED`) |
 | `dto`, `mapper` | record-ы запросов и ответов (`RoomResponse`, `HotelStatsResponse`, …), MapStruct-мапперы |
-| `config` | `SecurityConfig` (Resource Server, `@EnableMethodSecurity`), `SecurityErrorHandler` (401/403 в `ErrorDto`), `OpenApiConfig` (схема `bearerAuth`), `ClockConfig` |
-| `exception` | `GlobalExceptionHandler` (все ошибки → `ErrorDto`; блокировка не получена → 503 `ROOM_BUSY` + `Retry-After: 1`), `ErrorCode` |
+| `config` | `SecurityConfig` (Resource Server, `@EnableMethodSecurity`), `OpenApiConfig` (схема `bearerAuth`), `ClockConfig` |
+| `security` | `SecurityErrorHandler` (401/403 в `ErrorDto`) |
+| `validation` | `@EndDateAfterStartDate` и его валидатор, `DateRange` |
+| `exception` | `GlobalExceptionHandler` (все ошибки → `ErrorDto`; блокировка не получена → 503 `ROOM_BUSY` + `Retry-After: 1`), `ErrorDtos` (сборка тела ошибки), `ErrorCode` |
 
 ## Конфигурация (`src/main/resources/application.yml`)
 

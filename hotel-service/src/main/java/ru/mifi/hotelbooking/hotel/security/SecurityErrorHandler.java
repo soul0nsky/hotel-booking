@@ -1,4 +1,4 @@
-package ru.mifi.hotelbooking.hotel.config;
+package ru.mifi.hotelbooking.hotel.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -6,7 +6,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.MDC;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
@@ -17,11 +16,12 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 import ru.mifi.hotelbooking.hotel.exception.ErrorCode;
 import ru.mifi.hotelbooking.hotel.exception.ErrorDto;
+import ru.mifi.hotelbooking.hotel.exception.ErrorDtos;
 
 /**
  * 401 и 403, возникшие в фильтрах безопасности, — до контроллера, где {@code
  * GlobalExceptionHandler} их не видит. Заголовок {@code WWW-Authenticate: Bearer} ставят
- * стандартные обработчики Resource Server, тело — {@link ErrorDto} (errors.md).
+ * стандартные обработчики Resource Server, тело — {@link ErrorDto} (README §Эндпойнты).
  */
 @Component
 @RequiredArgsConstructor
@@ -54,15 +54,7 @@ public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDen
   private void write(
       HttpServletResponse response, HttpServletRequest request, ErrorCode code, String message)
       throws IOException {
-    ErrorDto error =
-        new ErrorDto(
-            clock.instant(),
-            code.getStatus().value(),
-            code.name(),
-            message,
-            request.getRequestURI(),
-            MDC.get("traceId"),
-            null);
+    ErrorDto error = ErrorDtos.of(clock, code, message, request.getRequestURI(), null);
     response.setStatus(code.getStatus().value());
     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
     response.setCharacterEncoding("UTF-8");

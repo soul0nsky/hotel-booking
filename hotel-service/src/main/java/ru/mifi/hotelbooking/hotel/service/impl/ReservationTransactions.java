@@ -18,7 +18,7 @@ import ru.mifi.hotelbooking.hotel.repository.RoomRepository;
 import ru.mifi.hotelbooking.hotel.repository.RoomReservationRepository;
 
 /**
- * Транзакции confirm и release (api-hotel.md §INTERNAL). Отдельный бин, чтобы {@link
+ * Транзакции confirm и release (docs/saga.md §«Блокировки в Hotel»). Отдельный бин, чтобы {@link
  * ReservationServiceImpl} ловил нарушение UNIQUE снаружи транзакции и перечитывал в новой: после
  * ошибки flush текущая помечена rollback-only.
  */
@@ -33,7 +33,7 @@ class ReservationTransactions {
   private final Clock clock;
 
   // всё под блокировкой строки номера: повтор того же ключа ждёт первый вызов, а не видит
-  // его резервацию «чужой» (ADR-004, ревью B)
+  // его резервацию «чужой» (ADR-004)
   @Transactional
   public ReservationResponse confirm(Long roomId, ConfirmAvailabilityRequest request) {
     Room room = lockRoom(roomId);
@@ -41,6 +41,22 @@ class ReservationTransactions {
     if (existing.isPresent()) {
       return repeatedConfirm(roomId, request.bookingId(), existing.get());
     }
+    rejectIfNotBookable(room, request);
+    return reservationMapper.toResponse(createActive(room, request));
+  }
+
+  @Transactional
+  public ReservationResponse release(Long roomId, ReleaseRequest request) {
+    Room room = lockRoom(roomId);
+    var existing = reservationRepository.findByRequestId(request.requestId());
+    if (existing.isEmpty()) {
+      return insertTombstone(room, request);
+    }
+    return releaseActive(room, existing.get(), request);
+  }
+
+  private void rejectIfNotBookable(Room room, ConfirmAvailabilityRequest request) {
+    Long roomId = room.getId();
     if (!room.getAvailable()) {
       log.info(
           "confirm room {} booking {} request {}: ROOM_UNAVAILABLE",
@@ -59,6 +75,9 @@ class ReservationTransactions {
           request.endDate());
       throw ConflictException.roomAlreadyBooked(roomId, request.startDate(), request.endDate());
     }
+  }
+
+  private RoomReservation createActive(Room room, ConfirmAvailabilityRequest request) {
     RoomReservation reservation = newReservation(room, request.bookingId(), request.requestId());
     reservation.setStartDate(request.startDate());
     reservation.setEndDate(request.endDate());
@@ -67,34 +86,21 @@ class ReservationTransactions {
     room.setTimesBooked(room.getTimesBooked() + 1);
     log.info(
         "confirm room {} booking {} request {}: ACTIVE reservation {} created, timesBooked {}",
-        roomId,
+        room.getId(),
         request.bookingId(),
         request.requestId(),
         reservation.getId(),
         room.getTimesBooked());
-    return reservationMapper.toResponse(reservation);
+    return reservation;
   }
 
-  @Transactional
-  public ReservationResponse release(Long roomId, ReleaseRequest request) {
-    Room room = lockRoom(roomId);
-    var existing = reservationRepository.findByRequestId(request.requestId());
-    if (existing.isEmpty()) {
-      return insertTombstone(room, request);
-    }
-    RoomReservation reservation = existing.get();
-    if (isForeign(reservation, roomId, request.bookingId())) {
-      log.info(
-          "release room {} booking {} request {}: ROOM_ALREADY_BOOKED, key of another booking",
-          roomId,
-          request.bookingId(),
-          request.requestId());
-      throw ConflictException.foreignReservation(roomId, request.requestId());
-    }
+  private ReservationResponse releaseActive(
+      Room room, RoomReservation reservation, ReleaseRequest request) {
+    rejectIfForeign("release", reservation, room.getId(), request.bookingId());
     if (reservation.getStatus() == ReservationStatus.RELEASED) {
       log.info(
           "release room {} booking {} request {}: already RELEASED, no changes",
-          roomId,
+          room.getId(),
           request.bookingId(),
           request.requestId());
       return reservationMapper.toResponse(reservation);
@@ -104,7 +110,7 @@ class ReservationTransactions {
     room.setTimesBooked(Math.max(0, room.getTimesBooked() - 1));
     log.info(
         "release room {} booking {} request {}: ACTIVE -> RELEASED, timesBooked {}",
-        roomId,
+        room.getId(),
         request.bookingId(),
         request.requestId(),
         room.getTimesBooked());
@@ -113,28 +119,20 @@ class ReservationTransactions {
 
   private ReservationResponse repeatedConfirm(
       Long roomId, Long bookingId, RoomReservation reservation) {
-    String requestId = reservation.getRequestId();
-    if (isForeign(reservation, roomId, bookingId)) {
-      log.info(
-          "confirm room {} booking {} request {}: ROOM_ALREADY_BOOKED, key of another booking",
-          roomId,
-          bookingId,
-          requestId);
-      throw ConflictException.foreignReservation(roomId, requestId);
-    }
+    rejectIfForeign("confirm", reservation, roomId, bookingId);
     if (reservation.getStatus() == ReservationStatus.RELEASED) {
       log.info(
           "confirm room {} booking {} request {}: RESERVATION_RELEASED, late confirm",
           roomId,
           bookingId,
-          requestId);
-      throw ConflictException.reservationReleased(requestId);
+          reservation.getRequestId());
+      throw ConflictException.reservationReleased(reservation.getRequestId());
     }
     log.info(
         "confirm room {} booking {} request {}: repeat of ACTIVE reservation {}, no changes",
         roomId,
         bookingId,
-        requestId,
+        reservation.getRequestId(),
         reservation.getId());
     return reservationMapper.toResponse(reservation);
   }
@@ -155,10 +153,20 @@ class ReservationTransactions {
     return reservationMapper.toResponse(tombstone);
   }
 
-  // ключ "<bookingId>:<roomId>" строит Booking, сверка — вторая линия защиты (ревью C1)
-  private static boolean isForeign(RoomReservation reservation, Long roomId, Long bookingId) {
-    return !reservation.getBookingId().equals(bookingId)
-        || !reservation.getRoom().getId().equals(roomId);
+  // ключ "<bookingId>:<roomId>" строит Booking, сверка — вторая линия защиты
+  private static void rejectIfForeign(
+      String step, RoomReservation reservation, Long roomId, Long bookingId) {
+    if (reservation.getBookingId().equals(bookingId)
+        && reservation.getRoom().getId().equals(roomId)) {
+      return;
+    }
+    log.info(
+        "{} room {} booking {} request {}: ROOM_ALREADY_BOOKED, key of another booking",
+        step,
+        roomId,
+        bookingId,
+        reservation.getRequestId());
+    throw ConflictException.foreignReservation(roomId, reservation.getRequestId());
   }
 
   private RoomReservation newReservation(Room room, Long bookingId, String requestId) {

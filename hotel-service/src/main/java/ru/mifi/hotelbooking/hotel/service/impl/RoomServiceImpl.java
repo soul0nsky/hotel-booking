@@ -3,7 +3,6 @@ package ru.mifi.hotelbooking.hotel.service.impl;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -148,8 +147,7 @@ public class RoomServiceImpl implements RoomService {
     try {
       roomRepository.saveAndFlush(room);
     } catch (DataIntegrityViolationException ex) {
-      String cause = String.valueOf(ex.getMostSpecificCause().getMessage());
-      if (cause.toUpperCase(Locale.ROOT).contains(NUMBER_CONSTRAINT)) {
+      if (ConstraintViolations.isViolated(ex, NUMBER_CONSTRAINT)) {
         throw ConflictException.roomNumberTaken(room.getHotel().getId(), room.getNumber());
       }
       throw ex;

@@ -43,7 +43,7 @@ management:
   tracing:
     sampling:
       probability: 1.0
-  # security.md «Открытые пути»: /actuator/health/** и /actuator/info; по умолчанию открыт только
+  # README «Служебные пути»: /actuator/health/** и /actuator/info; по умолчанию открыт только
   # health, и /actuator/info отвечал бы 404
   endpoints:
     web:

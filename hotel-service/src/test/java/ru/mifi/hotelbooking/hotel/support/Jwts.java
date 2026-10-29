@@ -5,7 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-/** Пользователи с ролями из claim {@code roles} (security.md: роль X -> ROLE_X). */
+/** Пользователи с ролями из claim {@code roles} (ADR-003: роль X -> ROLE_X). */
 public final class Jwts {
 
   private Jwts() {}

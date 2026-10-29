@@ -16,6 +16,7 @@ import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import ru.mifi.hotelbooking.hotel.security.SecurityErrorHandler;
 
 /**
  * Hotel проверяет JWT сам, даже за Gateway (ADR-002, защита в глубину): прямой вызов на порт
@@ -25,7 +26,7 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-  // security.md §«Открытые пути»: без api-docs агрегатор Swagger на Gateway не заберёт спецификацию
+  // README §«Служебные пути»: без api-docs агрегатор Swagger на Gateway не заберёт спецификацию
   private static final String[] PUBLIC_PATHS = {
     "/actuator/health/**", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"
   };

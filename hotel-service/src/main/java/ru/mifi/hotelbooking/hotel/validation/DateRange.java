@@ -1,4 +1,4 @@
-package ru.mifi.hotelbooking.hotel.dto;
+package ru.mifi.hotelbooking.hotel.validation;
 
 import java.time.LocalDate;
 

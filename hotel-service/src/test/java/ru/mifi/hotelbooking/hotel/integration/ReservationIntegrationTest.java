@@ -57,7 +57,10 @@ import ru.mifi.hotelbooking.hotel.service.ReservationService;
 import ru.mifi.hotelbooking.hotel.support.FixedClockTestConfig;
 import ru.mifi.hotelbooking.hotel.support.TestData;
 
-/** Шаги саги Hotel (api-hotel.md §INTERNAL, ADR-004) на настоящей схеме H2 и её блокировках. */
+/**
+ * Шаги саги Hotel (docs/saga.md §«Блокировки в Hotel», ADR-004) на настоящей схеме H2 и её
+ * блокировках.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")

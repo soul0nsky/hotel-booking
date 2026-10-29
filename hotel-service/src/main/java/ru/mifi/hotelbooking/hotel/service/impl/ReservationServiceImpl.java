@@ -1,11 +1,9 @@
 package ru.mifi.hotelbooking.hotel.service.impl;
 
-import java.util.Locale;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import ru.mifi.hotelbooking.hotel.dto.ConfirmAvailabilityRequest;
 import ru.mifi.hotelbooking.hotel.dto.ReleaseRequest;
@@ -46,55 +44,32 @@ public class ReservationServiceImpl implements ReservationService {
         () -> transactions.release(roomId, request));
   }
 
-  // гонка вставок с одним ключом (п. 6): повторная транзакция найдёт резервацию по request_id и
-  // ответит как на повтор (п. 2)
+  // гонка вставок с одним ключом: повторная транзакция найдёт резервацию по request_id и ответит
+  // как на повтор
   private ReservationResponse withDuplicateKeyRetry(
       String step,
       Long roomId,
       Long bookingId,
       String requestId,
       Supplier<ReservationResponse> attempt) {
-    try {
-      return attemptOnceMore(step, roomId, bookingId, requestId, attempt);
-    } catch (PessimisticLockingFailureException ex) {
-      log.info(
-          "{} room {} booking {} request {}: ROOM_BUSY, lock not acquired",
-          step,
-          roomId,
-          bookingId,
-          requestId);
-      throw ex;
-    } catch (NotFoundException ex) {
-      log.info(
-          "{} room {} booking {} request {}: ROOM_NOT_FOUND", step, roomId, bookingId, requestId);
-      throw ex;
-    }
-  }
-
-  private ReservationResponse attemptOnceMore(
-      String step,
-      Long roomId,
-      Long bookingId,
-      String requestId,
-      Supplier<ReservationResponse> attempt) {
-    try {
-      return attempt.get();
-    } catch (DataIntegrityViolationException ex) {
-      if (!isRequestIdViolation(ex)) {
+    for (boolean retried = false; ; retried = true) {
+      try {
+        return attempt.get();
+      } catch (NotFoundException ex) {
+        log.info(
+            "{} room {} booking {} request {}: ROOM_NOT_FOUND", step, roomId, bookingId, requestId);
         throw ex;
+      } catch (DataIntegrityViolationException ex) {
+        if (retried || !ConstraintViolations.isViolated(ex, REQUEST_ID_CONSTRAINT)) {
+          throw ex;
+        }
+        log.info(
+            "{} room {} booking {} request {}: duplicate request_id, re-reading in new transaction",
+            step,
+            roomId,
+            bookingId,
+            requestId);
       }
-      log.info(
-          "{} room {} booking {} request {}: duplicate request_id, re-reading in new transaction",
-          step,
-          roomId,
-          bookingId,
-          requestId);
-      return attempt.get();
     }
-  }
-
-  private static boolean isRequestIdViolation(DataIntegrityViolationException ex) {
-    String cause = String.valueOf(ex.getMostSpecificCause().getMessage());
-    return cause.toUpperCase(Locale.ROOT).contains(REQUEST_ID_CONSTRAINT);
   }
 }

@@ -1,4 +1,4 @@
--- Демо-данные Hotel по contracts/seeds.md; Booking пишет брони по той же таблице.
+-- Демо-данные Hotel (docs/database.md «Демо-данные»); Booking пишет брони по той же таблице.
 -- Даты относительны дню запуска: обе БД стартуют в один день.
 
 INSERT INTO hotels (id, name, address, city) VALUES

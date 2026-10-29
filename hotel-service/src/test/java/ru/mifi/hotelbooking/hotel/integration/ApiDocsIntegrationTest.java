@@ -25,7 +25,7 @@ class ApiDocsIntegrationTest {
       "/v3/api-docs описывает все эндпойнты Hotel, включая INTERNAL и статистику, и схему bearerAuth")
   void apiDocs_listsAllEndpointsAndBearerScheme() throws Exception {
     // when
-    // без токена: security.md открывает спецификацию для агрегатора Swagger на Gateway
+    // без токена: спецификация открыта для агрегатора Swagger на Gateway
     var result = mockMvc.perform(get("/v3/api-docs"));
 
     // then

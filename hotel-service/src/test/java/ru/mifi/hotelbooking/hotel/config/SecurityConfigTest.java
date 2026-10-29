@@ -64,24 +64,24 @@ class SecurityConfigTest {
 
   @Test
   @DisplayName("Без токена Hotel сам отвечает 401, не полагаясь на Gateway")
-  void ping_noToken_returns401() throws Exception {
+  void getHotels_noToken_returns401() throws Exception {
     // given — запрос без заголовка Authorization
 
     // when
-    ResultActions result = mockMvc.perform(get("/api/hotels/ping"));
+    ResultActions result = mockMvc.perform(get("/api/hotels"));
 
     // then
     result.andExpect(status().isUnauthorized());
   }
 
   @Test
-  @DisplayName("Валидный токен USER открывает ping")
-  void ping_validUserToken_returns200() throws Exception {
+  @DisplayName("Валидный токен USER открывает список отелей")
+  void getHotels_validUserToken_returns200() throws Exception {
     // given
     String token = TestJwtKeys.token(TestJwtKeys.ISSUER, "USER");
 
     // when
-    ResultActions result = mockMvc.perform(get("/api/hotels/ping").header(bearer(), token(token)));
+    ResultActions result = mockMvc.perform(get("/api/hotels").header(bearer(), token(token)));
 
     // then
     result.andExpect(status().isOk());
@@ -89,12 +89,12 @@ class SecurityConfigTest {
 
   @Test
   @DisplayName("Токен с изменённым символом подписи отклоняется с 401")
-  void ping_tamperedSignature_returns401() throws Exception {
+  void getHotels_tamperedSignature_returns401() throws Exception {
     // given
     String token = TestJwtKeys.withTamperedSignature(TestJwtKeys.token(TestJwtKeys.ISSUER, "USER"));
 
     // when
-    ResultActions result = mockMvc.perform(get("/api/hotels/ping").header(bearer(), token(token)));
+    ResultActions result = mockMvc.perform(get("/api/hotels").header(bearer(), token(token)));
 
     // then
     result.andExpect(status().isUnauthorized());
@@ -102,54 +102,51 @@ class SecurityConfigTest {
 
   @Test
   @DisplayName("Токен чужого издателя, подписанный тем же ключом, отклоняется с 401")
-  void ping_foreignIssuer_returns401() throws Exception {
+  void getHotels_foreignIssuer_returns401() throws Exception {
     // given
     String token = TestJwtKeys.token("evil-service", "USER");
 
     // when
-    ResultActions result = mockMvc.perform(get("/api/hotels/ping").header(bearer(), token(token)));
+    ResultActions result = mockMvc.perform(get("/api/hotels").header(bearer(), token(token)));
 
     // then
     result.andExpect(status().isUnauthorized());
   }
 
   @Test
-  @DisplayName("Токен USER на admin-ping — 403: роли из claim roles становятся ROLE_*")
-  void adminPing_userToken_returns403() throws Exception {
+  @DisplayName("Токен USER на /api/hotels/stats — 403: роли из claim roles становятся ROLE_*")
+  void getStats_userToken_returns403() throws Exception {
     // given
     String token = TestJwtKeys.token(TestJwtKeys.ISSUER, "USER");
 
     // when
-    ResultActions result =
-        mockMvc.perform(get("/api/hotels/admin-ping").header(bearer(), token(token)));
+    ResultActions result = mockMvc.perform(get("/api/hotels/stats").header(bearer(), token(token)));
 
     // then
     result.andExpect(status().isForbidden());
   }
 
   @Test
-  @DisplayName("Токен ADMIN на admin-ping — 200")
-  void adminPing_adminToken_returns200() throws Exception {
+  @DisplayName("Токен ADMIN на /api/hotels/stats — 200")
+  void getStats_adminToken_returns200() throws Exception {
     // given
     String token = TestJwtKeys.token(TestJwtKeys.ISSUER, "ADMIN");
 
     // when
-    ResultActions result =
-        mockMvc.perform(get("/api/hotels/admin-ping").header(bearer(), token(token)));
+    ResultActions result = mockMvc.perform(get("/api/hotels/stats").header(bearer(), token(token)));
 
     // then
     result.andExpect(status().isOk());
   }
 
   @Test
-  @DisplayName("jwt() с ROLE_ADMIN проходит @PreAuthorize на admin-ping")
-  void adminPing_mockJwtWithAdminRole_returns200() throws Exception {
+  @DisplayName("jwt() с ROLE_ADMIN проходит @PreAuthorize на /api/hotels/stats")
+  void getStats_mockJwtWithAdminRole_returns200() throws Exception {
     // given
     SimpleGrantedAuthority admin = new SimpleGrantedAuthority("ROLE_ADMIN");
 
     // when
-    ResultActions result =
-        mockMvc.perform(get("/api/hotels/admin-ping").with(jwt().authorities(admin)));
+    ResultActions result = mockMvc.perform(get("/api/hotels/stats").with(jwt().authorities(admin)));
 
     // then
     result.andExpect(status().isOk());
@@ -191,7 +188,7 @@ class SecurityConfigTest {
         .andExpect(jsonPath("$.path").value(path));
   }
 
-  // security.md: /api/auth/** открыт только в booking и gateway; в Hotel таких путей нет
+  // /api/auth/** открыт только в booking и gateway; в Hotel таких путей нет
   @Test
   @DisplayName("POST /api/auth/login в Hotel без токена — 401, путь не открыт")
   void authLogin_noToken_returns401() throws Exception {
@@ -256,7 +253,7 @@ class SecurityConfigTest {
     result.andExpect(status().isOk()).andExpect(jsonPath("$.openapi").exists());
   }
 
-  // security.md «Открытые пути»: оба пути должны не только пропускаться Security, но и отвечать
+  // README §«Служебные пути»: оба пути должны не только пропускаться Security, но и отвечать
   @ParameterizedTest
   @ValueSource(strings = {"/actuator/health", "/actuator/info"})
   @DisplayName("Открытые пути actuator отвечают без токена — 200")

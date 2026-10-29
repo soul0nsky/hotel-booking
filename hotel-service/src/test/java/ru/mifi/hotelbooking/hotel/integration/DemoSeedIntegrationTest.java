@@ -24,8 +24,9 @@ import ru.mifi.hotelbooking.hotel.service.RoomService;
 import ru.mifi.hotelbooking.hotel.service.StatsService;
 
 /**
- * Единственный тест на профиле demo (ADR-009): сиды из contracts/seeds.md грузятся и согласованы.
- * Сиды считают даты от CURRENT_DATE базы, поэтому здесь системные часы, а не фиксированный Clock.
+ * Единственный тест на профиле demo (ADR-009): сиды (docs/database.md §«Демо-данные») грузятся и
+ * согласованы. Сиды считают даты от CURRENT_DATE базы, поэтому здесь системные часы, а не
+ * фиксированный Clock.
  */
 @SpringBootTest(
     properties = {
@@ -78,7 +79,7 @@ class DemoSeedIntegrationTest {
   }
 
   @Test
-  @DisplayName("Сценарий seeds.md: рекомендации отеля 1 на +20..+22 — 103, 102, 101; 104 исключён")
+  @DisplayName("Демо-данные: рекомендации отеля 1 на +20..+22 — 103, 102, 101; 104 исключён")
   void demoProfile_recommendScenario() {
     // given
     LocalDate today = LocalDate.now();
@@ -94,7 +95,7 @@ class DemoSeedIntegrationTest {
 
   @Test
   @DisplayName(
-      "Сценарий seeds.md: статистика отеля 2 за 30 дней — 201 загружен, 202–204 простаивают")
+      "Демо-данные: статистика отеля 2 за 30 дней — 201 загружен, 202–204 простаивают")
   void demoProfile_hotelStatsScenario() {
     // when
     HotelStatsResponse stats = statsService.hotelStats(2L, null, null);
