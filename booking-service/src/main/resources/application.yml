@@ -56,12 +56,8 @@ resilience4j:
         wait-duration: 200ms
         enable-exponential-backoff: true
         exponential-backoff-multiplier: 2
-        retry-exceptions:
+        retry-exceptions:                      # остальное не ретраится: 409/4xx, открытый breaker
           - ru.mifi.hotelbooking.booking.exception.HotelUnavailableException
-        ignore-exceptions:
-          - ru.mifi.hotelbooking.booking.exception.RoomConflictException
-          - ru.mifi.hotelbooking.booking.exception.HotelClientException
-          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
     instances:
       hotel:
         base-config: hotel

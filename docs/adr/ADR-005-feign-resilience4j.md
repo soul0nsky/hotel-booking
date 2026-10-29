@@ -21,8 +21,8 @@
     прочие 4xx → `HotelClientException`; 5xx, 503 `ROOM_BUSY`, тайм-аут, ошибка соединения →
     `HotelUnavailableException`.
   - Retry (instance `hotel`): `maxAttempts=3`, `waitDuration=200ms`, экспоненциальный backoff ×2;
-    `retryExceptions` — только `HotelUnavailableException`; `ignoreExceptions` —
-    `RoomConflictException`, `HotelClientException`, `CallNotPermittedException`.
+    `retryExceptions` — только `HotelUnavailableException`: 409, прочие 4xx и открытый breaker
+    (`CallNotPermittedException`) не ретраятся.
   - CircuitBreaker (instance `hotel`): `slidingWindowSize=10`, `minimumNumberOfCalls=5`
     (по умолчанию 100 — breaker не открылся бы), `failureRateThreshold=50`,
     `waitDurationInOpenState=10s`; `ignoreExceptions` — `RoomConflictException`,
