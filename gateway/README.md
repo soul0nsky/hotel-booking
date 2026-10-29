@@ -22,7 +22,7 @@
 
 | Класс | Что делает |
 |---|---|
-| `config.SecurityConfig` | реактивный OAuth2 Resource Server: подпись RS256 публичным ключом, срок, `iss = booking-service` (`JwtIssuerValidator`); без токена открыты `POST /api/auth/**`, health, Swagger UI и спецификации; остальное — только с валидным токеном. Роли не проверяет — это делают сервисы |
+| `config.SecurityConfig` | реактивный OAuth2 Resource Server: подпись RS256 публичным ключом, срок, `iss = booking-service` (`JwtIssuerValidator`); без токена открыты `POST /api/auth/**`, health, info, Swagger UI и спецификации; остальное — только с валидным токеном. Роли не проверяет — это делают сервисы |
 | `filter.TraceIdWebFilter` | `WebFilter` с порядком −101 (раньше Security): заголовок `X-Trace-Id` на каждом ответе, включая 401 и 404 без маршрута; строка лога `МЕТОД путь -> статус` с traceId |
 | `filter.InternalPathBlockFilter` | `GlobalFilter`: после нормализации пути (декодирование, регистр, `/./`, `/../`, `;параметры`, конечный слэш) запросы к `confirm-availability` и `release` → 404 |
 | `exception.GatewayErrorWebExceptionHandler` | ошибки маршрутизации в `ErrorDto`: 404 `NOT_FOUND`, 503 `SERVICE_UNAVAILABLE` (нет инстанса в Eureka), 500 |
@@ -39,15 +39,12 @@
 | `springdoc.swagger-ui.urls` | список спецификаций в выпадающем меню Swagger UI |
 | `spring.reactor.context-propagation: auto` | traceId в MDC реактивных цепочек ([ADR-008](../docs/adr/ADR-008-tracing-logging.md)) |
 | `management.tracing.sampling.probability: 1.0`, `logging.pattern.level` | трассировка каждого запроса, `[gateway,traceId,spanId]` в логе |
+| `spring.profiles.default: demo` | в профиле `demo` DEBUG `RoutePredicateHandlerMapping`: строка `Route matched` с traceId |
 | `eureka.client.service-url.defaultZone` | адрес Eureka |
 
 ## Запуск и проверка
 
-```bash
-mvn -pl gateway spring-boot:run
-# или
-java -jar gateway/target/gateway-0.0.1-SNAPSHOT.jar
-```
+`mvn -pl gateway spring-boot:run` или `java -jar gateway/target/gateway-0.0.1-SNAPSHOT.jar`.
 
 `curl localhost:8080/actuator/health` → `{"status":"UP"}`; `curl -i localhost:8080/api/hotels` → 401
 с заголовками `WWW-Authenticate: Bearer` и `X-Trace-Id`; Swagger UI — `http://localhost:8080/swagger-ui.html`.

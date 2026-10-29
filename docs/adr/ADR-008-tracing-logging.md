@@ -9,8 +9,10 @@
 Context) вместо Sleuth, визуализация — Zipkin/Jaeger (module_06:83, :147, :445).
 
 ## Решение
-- Во всех модулях: `spring-boot-starter-actuator` + `micrometer-tracing-bridge-brave`;
-  `management.tracing.sampling.probability=1.0`.
+- Во всех модулях, кроме `eureka-server`: `spring-boot-starter-actuator` +
+  `micrometer-tracing-bridge-brave`; `management.tracing.sampling.probability=1.0`.
+- `eureka-server` без трассировки: через него не идут бизнес-запросы (только регистрация и
+  обновление реестра).
 - Распространение контекста: Gateway → сервисы (заголовок W3C `traceparent`), Booking → Hotel
   через Feign.
   - Feign: нужна зависимость **`io.github.openfeign:feign-micrometer`** (версия из BOM) — в
@@ -27,12 +29,19 @@ Context) вместо Sleuth, визуализация — Zipkin/Jaeger (module
 - Доказательство для проверяющего: сценарий «Трассировка» в [`docs/scenarios.md`](../scenarios.md)
   (тот же traceId в заголовке ответа и в логах трёх сервисов); скриншот Zipkin с трассой
   «Gateway → Booking → Hotel» — при подключении Zipkin.
-- Шаблон лога: `logging.pattern.level=%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]`.
-- `bookingId`, `requestId` — в MDC на время саги (`try/finally` очистка), выводятся в шаблоне.
+- Шаблон лога (`logging.pattern.level`) в gateway и hotel-service:
+  `%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]`; в booking-service — четвёртым
+  полем `bookingId`: `%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-},%X{bookingId:-}]`.
+- `bookingId` и `requestId` (клиентский UUID) — в MDC на всё время саги и шагов reaper
+  (`BookingMdc`, очистка в `finally`). В строку лога попадает только `bookingId` — четвёртое поле
+  шаблона Booking, вне саги пустое; `requestId` в шаблоне нет, ключ попытки
+  `<bookingId>:<roomId>` виден в тексте строк вызова Hotel. Пример:
+  `INFO [booking-service,6ae25a44…,c205578e…,104] … booking 104 PENDING -> CONFIRMED`.
 - `traceId` возвращается клиенту в `ErrorDto.traceId` и заголовком ответа `X-Trace-Id`
   (на Gateway — `WebFilter` `TraceIdWebFilter` с порядком раньше Security, поэтому заголовок
   есть и на 401, и на 404 без маршрута).
-- Zipkin — опционально через `docker compose` (+`zipkin-reporter-brave`); без него всё работает.
+- Zipkin — опционально, в поставку не входит (нужна зависимость `zipkin-reporter-brave` и свой
+  сервер Zipkin); без него всё работает, трассы коррелируются по `traceId` в логах.
 
 ## Отклонено
 - Spring Cloud Sleuth — устарел, не поддерживает Boot 3 (module_06:147).

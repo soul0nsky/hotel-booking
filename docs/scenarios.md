@@ -15,11 +15,12 @@
 ```bash
 G=http://localhost:8080
 JSON='Content-Type: application/json'
-D() { date -d "+$1 days" +%F; }        # дата через N дней; на macOS: gdate -d "+$1 days" +%F
+D() { date -d "+$1 days" +%F 2>/dev/null || date -v+"$1"d +%F; }   # дата через N дней (GNU/macOS)
 login() {
   curl -s -X POST $G/api/auth/login -H "$JSON" \
     -d "{\"username\":\"$1\",\"password\":\"$2\"}" | jq -r .accessToken
 }
+command -v uuidgen >/dev/null || uuidgen() { cat /proc/sys/kernel/random/uuid; }   # Linux без uuidgen
 ```
 
 Даты в запросах считаются от сегодняшнего дня, как и даты броней в сидах. Ответы ниже сокращены
@@ -63,8 +64,10 @@ curl -s -i -X POST $G/api/auth/register -H "$JSON" \
 curl -s -X POST $G/api/auth/register -H "$JSON" -d '{"username":"a","password":"short"}'
 ```
 
-**400** `VALIDATION_FAILED`, `fieldErrors`: `username` — `size must be between 3 and 50`,
-`password` — `size must be between 8 and 72`.
+**400** `VALIDATION_FAILED`, в `fieldErrors` — два элемента с `field` `username` и `password`
+(порядок не гарантирован). Проверяйте только `field`: текст `message` — стандартное сообщение
+Bean Validation на языке локали JVM (на английской — `size must be between 3 and 50` и
+`size must be between 8 and 72`).
 
 ## 3. Безопасность: 401, 403, закрытые INTERNAL-пути
 
@@ -213,7 +216,7 @@ curl -s "$G/api/rooms/recommend?hotelId=1&startDate=$(D 20)&endDate=$(D 22)" -H 
 curl -s "$G/api/bookings/recommendations?hotelId=1&startDate=$(D 20)&endDate=$(D 22)" -H "$U" | jq '[.[] | {id, number, timesBooked}]'
 ```
 
-**200**, тот же список в том же порядке.
+**200**, тот же список в том же порядке. Без `startDate`/`endDate` — **400** `BAD_REQUEST`.
 
 ## 7. Статистика загрузки (ADMIN)
 
@@ -244,7 +247,7 @@ curl -s $G/api/hotels/stats -H "$A" | jq '{totalOccupancyRate, hotels: [.hotels[
 ## 8. Бронь с выбором номера и повтор `requestId`
 
 ```bash
-RID=$(uuidgen)                          # Linux без uuidgen: RID=$(cat /proc/sys/kernel/random/uuid)
+RID=$(uuidgen)
 BODY="{\"requestId\":\"$RID\",\"roomId\":3,\"startDate\":\"$(D 30)\",\"endDate\":\"$(D 32)\"}"
 curl -s -i -X POST $G/api/bookings -H "$U" -H "$JSON" -d "$BODY"
 ```
@@ -268,8 +271,10 @@ curl -s -X POST $G/api/bookings -H "$U" -H "$JSON" \
   | jq '{id, roomId, status}'
 ```
 
-**201** `{"roomId":7,"status":"CONFIRMED"}`: в отеле 2 на эти даты 201 занят (бронь 6), из
-свободных меньше всего бронировались 203 и 204 (`times_booked` 0), выбран меньший id — 7 (номер 203).
+**201** `{"id":<id>,"roomId":7,"status":"CONFIRMED"}`: в отеле 2 на эти даты 201 занят (бронь 6),
+рекомендации Hotel — 203, 204 (`times_booked` 0), 202 (1); выбран первый — id 7 (номер 203).
+В логе Booking — `booking <id> PENDING created room=auto …`, `booking <id> auto-select attempt 1/3 room=7`,
+`booking <id> PENDING -> CONFIRMED`.
 
 ## 10. Конфликт дат и номер на ремонте
 
@@ -278,15 +283,16 @@ curl -s -X POST $G/api/bookings -H "$U" -H "$JSON" \
   -d "{\"requestId\":\"$(uuidgen)\",\"roomId\":1,\"startDate\":\"$(D 11)\",\"endDate\":\"$(D 12)\"}"
 ```
 
-**409** `{"error":"ROOM_ALREADY_BOOKED","message":"Booking <id> cancelled: …"}` — номер 101 занят
-бронью 2 (+10…+13). Бронь осталась в истории со статусом CANCELLED:
+**409** `{"error":"ROOM_ALREADY_BOOKED","message":"Booking <id> cancelled: Room 1 is already booked for …"}`
+— номер 101 занят бронью 2 (+10…+13). Бронь осталась в истории со статусом CANCELLED:
 
 ```bash
 curl -s "$G/api/bookings?status=CANCELLED" -H "$U" | jq '[.content[] | {id, roomId, status}]'
 ```
 
-С `"roomId":4` (номер 104 на ремонте) — **409** `ROOM_UNAVAILABLE`.
-С `"startDate"` в прошлом или `"endDate" <= "startDate"` — **400** `VALIDATION_FAILED`.
+С `"roomId":4` (номер 104 на ремонте) — **409** `ROOM_UNAVAILABLE` (`Booking <id> cancelled: Room 4
+is not available for booking`). С `"startDate"` в прошлом или `"endDate" <= "startDate"` — **400**
+`VALIDATION_FAILED` с `field` `startDate` или `endDate` соответственно.
 
 ## 11. «Только свои брони»
 
@@ -296,7 +302,8 @@ curl -s $G/api/bookings/1 -H "Authorization: Bearer $USER2_TOKEN"
 curl -s $G/api/bookings/1 -H "$A" | jq '{id, userId, status}'
 ```
 
-user1 видит только свои брони (из сидов — 1, 2, 5, 7, 9, плюс созданные выше); user2 на чужую
+user1 видит только свои брони: сначала созданные выше (сортировка по умолчанию `createdAt,desc`),
+затем из сидов — 1, 2, 5, 7, 9; user2 на чужую
 бронь 1 получает **404** `BOOKING_NOT_FOUND` (`Booking 1 not found`) — существование не
 раскрывается; ADMIN видит любую: `{"id":1,"userId":2,"status":"CONFIRMED"}`.
 
@@ -308,13 +315,18 @@ curl -s $G/api/rooms/5 -H "$U" | jq .timesBooked
 ```
 
 **200** `{"id":6,"status":"CANCELLED"}`; блокировка в Hotel снята — `timesBooked` номера 201: 3 → `2`.
-Повторная отмена — **200** без изменений.
+Повторная отмена — **200** без изменений (`timesBooked` остаётся 2). Та же бронь от имени user1
+(`-H "$U"`) — **404** `BOOKING_NOT_FOUND`: чужая.
 
 ```bash
 curl -s -X DELETE $G/api/bookings/1 -H "$U"
 ```
 
-**409** `BOOKING_ALREADY_STARTED` — бронь в прошлом, это история загрузки.
+**409** `BOOKING_ALREADY_STARTED` (`Booking 1 started on <дата> and cannot be cancelled`) — бронь в
+прошлом, это история загрузки.
+
+Отмена брони в статусе PENDING — **409** `BOOKING_IN_PROGRESS`. Руками это не воспроизвести:
+PENDING живёт десятки миллисекунд, пока идёт вызов Hotel; правило проверяют автотесты Booking.
 
 ## 13. Пользователи (ADMIN)
 
@@ -325,13 +337,14 @@ curl -s -i -X POST $G/api/users -H "$A" -H "$JSON" \
 curl -s -X DELETE $G/api/users/2 -H "$A"
 ```
 
-Список — admin, user1, user2 (+ alice после шага 2); создание — **201** `{"id":…,"username":"manager","role":"ADMIN",…}`
-без пароля в ответе; удаление user1 — **409** `USER_HAS_BOOKINGS` (история броней не теряется).
+Список — admin, user1, user2 (+ alice после шага 2); создание — **201**, `Location` с путём
+`/api/users/<id>`, `{"id":…,"username":"manager","role":"ADMIN",…}` без пароля в ответе; удаление user1 — **409** `USER_HAS_BOOKINGS` (история броней не теряется).
 
 ## 14. Трассировка
 
 Каждый ответ Gateway несёт заголовок `X-Trace-Id`; тот же `traceId` стоит в строках логов всех
-сервисов, через которые прошёл запрос (шаблон `LEVEL [имя-сервиса,traceId,spanId]`).
+сервисов, через которые прошёл запрос (шаблон `LEVEL [имя-сервиса,traceId,spanId]`, в Booking —
+`LEVEL [booking-service,traceId,spanId,bookingId]`).
 
 ```bash
 TRACE=$(curl -s -D - -o /dev/null -X POST $G/api/bookings -H "$U" -H "$JSON" \
@@ -344,9 +357,14 @@ grep -h "$TRACE" /tmp/hb-logs/*.log
 Ожидание — строки трёх сервисов с одним `traceId`:
 
 - `gateway` — `Route matched: booking-service` и `POST /api/bookings -> 201`;
-- `booking-service` — переходы саги `booking <id> PENDING created room=10 …` и
-  `booking <id> PENDING -> CONFIRMED` (в этих строках также `bookingId` и `requestId` из MDC);
-- `hotel-service` — `POST "/api/rooms/10/confirm-availability"` и решение по резервации.
+- `booking-service` — переходы саги `booking <id> PENDING created room=10 …`,
+  `hotel confirm-availability room=10 requestId=<id>:10` и `booking <id> PENDING -> CONFIRMED`;
+  в квадратных скобках этих строк четвёртое поле — `bookingId` из MDC
+  (`INFO [booking-service,<traceId>,<spanId>,<id>]`). `requestId` клиента тоже лежит в MDC, но
+  шаблоном не выводится;
+- `hotel-service` — `POST "/api/rooms/10/confirm-availability"`, решение по резервации
+  (`confirm room 10 booking <id> request <id>:10: ACTIVE reservation … created, timesBooked 1`) и
+  `Completed 200 OK`.
 
 Тот же `traceId` возвращается в поле `traceId` тела любой ошибки (`ErrorDto`).
 
@@ -354,7 +372,8 @@ grep -h "$TRACE" /tmp/hb-logs/*.log
 
 Выполняйте последним: после перезапуска Hotel его база вернётся к сидам.
 
-1. Остановите `hotel-service` (Ctrl+C в его терминале).
+1. Остановите `hotel-service`: Ctrl+C в его терминале или, если он запущен в фоне, `kill <pid>`
+   (pid — `pgrep -f hotel-service-0.0.1-SNAPSHOT.jar`).
 2. Создайте бронь:
 
    ```bash
@@ -362,28 +381,39 @@ grep -h "$TRACE" /tmp/hb-logs/*.log
      -d "{\"requestId\":\"$(uuidgen)\",\"roomId\":11,\"startDate\":\"$(D 50)\",\"endDate\":\"$(D 52)\"}"
    ```
 
-   Примерно через секунду (3 попытки с паузами 200 и 400 мс) — **503**
-   `{"error":"HOTEL_UNAVAILABLE","message":"Booking <id> cancelled: …"}`.
+   Примерно через 1,2–1,3 с — **503**
+   `{"error":"HOTEL_UNAVAILABLE","message":"Booking <id> cancelled: Hotel service is unavailable"}`:
+   3 попытки confirm и затем 3 попытки компенсации release, обе с паузами 200 и 400 мс.
 3. Бронь сохранилась со статусом CANCELLED:
 
    ```bash
    curl -s "$G/api/bookings?status=CANCELLED&sort=id,desc&size=1" -H "$U" | jq '.content[0] | {id, roomId, status}'
    ```
 
-4. В логе Booking — WARN на каждый ретрай и `PENDING -> CANCELLED`. Повторите шаг 2 несколько раз
-   (с новыми `requestId`): после 5 сбоев в окне CircuitBreaker открывается, следующие запросы
-   получают 503 сразу, без ожидания ретраев. Состояние breaker:
+   `{"id":<id>,"roomId":11,"status":"CANCELLED"}`.
+4. В логе Booking — WARN на каждый ретрай (`retry hotel: attempt 1 failed …, next in 200 ms`),
+   `booking <id> PENDING -> CANCELLED reason=Hotel service is unavailable` и
+   `booking <id> release of room=11 failed, reaper will retry`. Повторите шаг 2 с новым
+   `requestId`: каждый запрос даёт breaker до 3 сбоев confirm, а `minimumNumberOfCalls=5`, поэтому
+   CircuitBreaker открывается уже на **2-м** запросе (`circuit breaker hotel: State transition from
+   CLOSED to OPEN`, оставшаяся попытка — `call not permitted`). Следующие запросы получают 503
+   примерно за 0,6 с: confirm не вызывается, остаются только ретраи release (у компенсации
+   breaker нет). Состояние breaker — только с токеном ADMIN (USER — 403):
 
    ```bash
-   curl -s localhost:8082/actuator/circuitbreakers -H "$U" | jq .circuitBreakers.hotel.state
+   curl -s localhost:8082/actuator/circuitbreakers -H "Authorization: Bearer $ADMIN_TOKEN" | jq .circuitBreakers.hotel.state
    ```
 
-   `"OPEN"`; через 10 с — `"HALF_OPEN"`.
-5. Запросы Gateway к самому Hotel (`GET /api/hotels`) в это время — **503** `SERVICE_UNAVAILABLE`
-   (нет живого инстанса) или ошибка соединения, пока Eureka не исключила инстанс.
-6. Запустите Hotel снова. Reaper Booking раз в 30 с повторяет release для отменённых броней с
-   неподтверждённым снятием блокировки (`hotel_released = false`) — в логе Booking строки с их
-   `bookingId`.
+   `"OPEN"`; через 10 с — `"HALF_OPEN"`. `curl -s localhost:8082/actuator/health` при этом
+   остаётся `{"status":"UP"}`: открытый breaker не делает Booking «нездоровым».
+5. Запросы Gateway к самому Hotel (`curl -s $G/api/hotels -H "$U"`) в это время — **503**
+   `SERVICE_UNAVAILABLE`.
+6. Запустите Hotel снова (для логов в файл — `>> /tmp/hb-logs/hotel.log 2>&1 &`). Reaper Booking
+   раз в 30 с повторяет release для отменённых броней с неподтверждённым снятием блокировки
+   (`hotel_released = false`); пока Hotel не виден в Eureka, попытки неуспешны. После этого в логе
+   Booking для каждой такой брони — `booking <id> CANCELLED with unreleased room=11, reaper retries
+   release` и `booking <id> released room=11`, в логе Hotel — `release room 11 booking <id>
+   request <id>:11: not found, tombstone … inserted` (база Hotel после перезапуска — снова сиды).
 
 ## Автотесты
 

@@ -32,8 +32,10 @@
 - **Согласованность сидов между БД** (инвариант ADR-007 `times_booked` = число ACTIVE):
   - Hotel: на каждый ненулевой `times_booked` — ровно столько ACTIVE-строк `room_reservations`
     (разные `times_booked` дают видимую сортировку рекомендаций);
-  - Booking: CONFIRMED-брони сидов имеют те же `room_id`, даты и `request_id`, что и ACTIVE-резервации
-    Hotel; CANCELLED — без ACTIVE-резервации. Таблица соответствия — в
+  - Booking: у CONFIRMED-брони сидов и её ACTIVE-резервации в Hotel общий id брони
+    (`bookings.id` = `room_reservations.booking_id`, ключ попытки `room_reservations.request_id` = `<bookingId>:<roomId>`), `room_id` и даты;
+    `request_id` у них разные — в Booking это клиентский UUID, в Hotel — ключ попытки.
+    CANCELLED — без ACTIVE-резервации (у сида — RELEASED). Таблица соответствия — в
     [`docs/database.md`](../database.md).
 - Документация схемы — [`docs/database.md`](../database.md): ER-диаграмма (Mermaid) + таблица полей.
 

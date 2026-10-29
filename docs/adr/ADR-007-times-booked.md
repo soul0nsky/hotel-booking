@@ -22,7 +22,10 @@ Hotel ведёт статистику — количество брониров�
   счётчик отражает историю загрузки. Статус называет состояние блокировки, а не время.
 
 ### Статистика и фильтры (ТЗ :83; критерий 4 на 4–5 баллов)
-Эндпойнты — ADR-001. Состав (точные DTO — в спецификации OpenAPI Hotel и `hotel-service/README.md`):
+Эндпойнты — ADR-001. Состав (точные поля — record-ы
+[`HotelStatsResponse`](../../hotel-service/src/main/java/ru/mifi/hotelbooking/hotel/dto/HotelStatsResponse.java) и
+[`OverallStatsResponse`](../../hotel-service/src/main/java/ru/mifi/hotelbooking/hotel/dto/OverallStatsResponse.java)
+или схемы в Swagger UI Hotel):
 - `GET /api/hotels/{id}/stats?from=&to=` — по отелю за период: число номеров, занятые
   номеро-ночи, **коэффициент загрузки** (занятые ночи / (номера × ночи периода)), по каждому
   номеру — `times_booked`, занятые ночи, доля загрузки; номера без единой брони за период

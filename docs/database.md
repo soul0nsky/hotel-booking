@@ -17,7 +17,8 @@
 | `<сервис>/src/main/resources/db/seed/V100__demo_data.sql` | демо-данные | только в профиле `demo` (добавляет `classpath:db/seed`) |
 
 `spring.profiles.default: demo` в `application.yml` Hotel и Booking: без явного профиля сиды
-загружаются. Тесты запускаются с `@ActiveProfiles("test")` — активный профиль отменяет профиль по
+загружаются. У Gateway тоже `spring.profiles.default: demo`, но базы у него нет — профиль только
+включает DEBUG-строку `Route matched` на каждый запрос. Тесты запускаются с `@ActiveProfiles("test")` — активный профиль отменяет профиль по
 умолчанию, поэтому тесты не зависят от сидов. Номер `V100` оставляет место для будущих миграций
 схемы `V2…V99`, которые применятся раньше сидов.
 
@@ -191,8 +192,9 @@ erDiagram
 ## Демо-данные (профиль `demo`)
 
 Сиды двух баз написаны по одной таблице, чтобы они сходились: каждой CONFIRMED-брони Booking
-соответствует ACTIVE-резервация Hotel с теми же номером и датами, а `times_booked` номера равен
-числу его ACTIVE-резерваций. Даты — относительно дня запуска (`DATEADD('DAY', n, CURRENT_DATE)`).
+соответствует ACTIVE-резервация Hotel с тем же id брони (`room_reservations.booking_id`), номером
+и датами, а `times_booked` номера равен числу его ACTIVE-резерваций. `request_id` у пары разные:
+в Booking — клиентский UUID, в Hotel — ключ попытки `<bookingId>:<roomId>`. Даты — относительно дня запуска (`DATEADD('DAY', n, CURRENT_DATE)`).
 
 Пользователи: `admin` / `admin12345` (ADMIN, id 1), `user1` / `user12345` (USER, id 2),
 `user2` / `user12345` (USER, id 3). Отели: 1 «Северная звезда» (Москва), 2 «Невский берег»

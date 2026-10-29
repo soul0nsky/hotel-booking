@@ -26,17 +26,24 @@
   - CircuitBreaker (instance `hotel`): `slidingWindowSize=10`, `minimumNumberOfCalls=5`
     (по умолчанию 100 — breaker не открылся бы), `failureRateThreshold=50`,
     `waitDurationInOpenState=10s`; `ignoreExceptions` — `RoomConflictException`,
-    `HotelClientException` (бизнес-отказ «номер занят» — не сбой Hotel).
+    `HotelClientException` (бизнес-отказ «номер занят» — не сбой Hotel);
+    `automaticTransitionFromOpenToHalfOpenEnabled=true` (через 10 с OPEN сам переходит в
+    HALF_OPEN, не дожидаясь следующего вызова), `registerHealthIndicator=true` (индикатор breaker
+    зарегистрирован, но OPEN не переводит `/actuator/health` в DOWN: Hotel лежит, а Booking жив —
+    проверено на стенде).
   - Порядок: Retry снаружи CircuitBreaker — `RetryAspect` order `LOWEST_PRECEDENCE-5`,
     `CircuitBreakerAspect` `LOWEST_PRECEDENCE-4` (проверено по коду Resilience4J 2.2.0).
   - **`release` — отдельный instance `hotelRelease`: только Retry, без CircuitBreaker.**
     Компенсация нужнее всего именно когда Hotel сбоит и breaker открыт; не дошедший release
     добирает reaper (ADR-004).
-- Сага в `BookingSagaService` — три шага, каждый в своей локальной транзакции:
-  1. `@Transactional` создать PENDING → коммит;
-  2. вне транзакции вызвать `confirmAvailability` (Retry+CB+Timeout);
-  3. `@Transactional` → CONFIRMED; при исключении/исчерпании → CANCELLED и `release` (instance
-     `hotelRelease`; если не прошёл — WARN с `bookingId`, `hotel_released=false`, добирает reaper).
+- Сага: оркестратор `BookingSaga` (сам транзакций не открывает), шаги в БД — отдельный бин
+  `BookingSteps` (каждый метод — своя `@Transactional`), компенсация — `ReservationReleaser`;
+  точка входа — `BookingServiceImpl.create`. Три шага, каждый в своей локальной транзакции:
+  1. `BookingSteps.createPending` — PENDING → коммит;
+  2. вне транзакции `HotelClientAdapter.confirm` (Retry+CB+Timeout);
+  3. `BookingSteps.confirm` → CONFIRMED; при исключении/исчерпании `BookingSteps.cancelPending` →
+     CANCELLED и `ReservationReleaser.release` (instance `hotelRelease`; если не прошёл — WARN с
+     `bookingId`, `hotel_released=false`, добирает reaper `BookingReaper`).
      После 409 release тоже вызывается — блокировки не было, но вызов идемпотентен и безвреден.
 - Ключевые шаги логируются с `bookingId`/`requestId` в MDC (ADR-008).
 
