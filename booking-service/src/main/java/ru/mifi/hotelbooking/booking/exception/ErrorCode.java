@@ -2,7 +2,7 @@ package ru.mifi.hotelbooking.booking.exception;
 
 import org.springframework.http.HttpStatus;
 
-/** Машинные коды {@link ErrorDto#error()} Booking Service и их HTTP-статусы (errors.md). */
+/** Машинные коды {@link ErrorDto#error()} Booking Service и их HTTP-статусы. */
 public enum ErrorCode {
   VALIDATION_FAILED(HttpStatus.BAD_REQUEST),
   BAD_REQUEST(HttpStatus.BAD_REQUEST),

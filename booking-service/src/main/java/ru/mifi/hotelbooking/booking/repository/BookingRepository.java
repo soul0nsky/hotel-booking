@@ -35,8 +35,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
   /**
    * Условный переход статуса: строка меняется, только если бронь всё ещё в {@code from}. Вместо
-   * {@code @Version}: в замороженной схеме нет колонки версии, а сага и reaper волны 2 гонятся
-   * именно за статус. Возвращает число изменённых строк (0 — переход проигран).
+   * {@code @Version}: в замороженной схеме нет колонки версии, а сага и reaper гонятся именно за
+   * статус. Возвращает число изменённых строк (0 — переход проигран).
    */
   @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(

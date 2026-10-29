@@ -2,7 +2,7 @@ package ru.mifi.hotelbooking.booking.client.dto;
 
 import java.math.BigDecimal;
 
-/** Копия {@code RoomResponse} Hotel (api-booking.md §recommendations): общего модуля нет. */
+/** Копия {@code RoomResponse} Hotel: общего модуля нет. */
 public record RoomResponse(
     Long id,
     Long hotelId,

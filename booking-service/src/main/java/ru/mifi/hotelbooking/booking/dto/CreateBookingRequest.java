@@ -7,9 +7,9 @@ import java.util.UUID;
 import ru.mifi.hotelbooking.booking.validation.ValidBookingRequest;
 
 /**
- * Тело {@code POST /api/bookings} (api-booking.md). Даты и обязательность {@code roomId} проверяет
- * {@link ValidBookingRequest}: «сегодня» берётся из бина {@code Clock}, которого не видит
- * {@code @FutureOrPresent}.
+ * Тело {@code POST /api/bookings} (docs/saga.md §«Исходы POST /api/bookings»). Даты и
+ * обязательность {@code roomId} проверяет {@link ValidBookingRequest}: «сегодня» берётся из бина
+ * {@code Clock}, которого не видит {@code @FutureOrPresent}.
  */
 @ValidBookingRequest
 public record CreateBookingRequest(

@@ -14,12 +14,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import ru.mifi.hotelbooking.booking.exception.DomainException;
 import ru.mifi.hotelbooking.booking.exception.ErrorCode;
+import ru.mifi.hotelbooking.booking.exception.ErrorDtos;
 import ru.mifi.hotelbooking.booking.exception.FieldErrorDto;
 import ru.mifi.hotelbooking.booking.exception.HotelClientException;
 import ru.mifi.hotelbooking.booking.exception.HotelUnavailableException;
 import ru.mifi.hotelbooking.booking.exception.RoomConflictException;
 
-/** Перевод ошибки Feign в доменное исключение по таблице api-booking.md §«Ручной выбор». */
+/**
+ * Перевод ошибки Feign в доменное исключение по таблице docs/saga.md §«Исходы POST /api/bookings».
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -36,14 +39,23 @@ class HotelErrorMapper {
   DomainException map(String operation, FeignException ex, boolean badRequestPassesThrough) {
     int status = statusOf(ex);
     if (status == NO_STATUS || status >= 500) {
-      log.warn("hotel {} unavailable: status={} {}", operation, status, ex.getMessage());
-      return new HotelUnavailableException("Hotel service is unavailable", ex);
+      log.warn(
+          "hotel {} unavailable: {} {}",
+          operation,
+          status == NO_STATUS ? "no response" : "status=" + status,
+          ex.getMessage());
+      return new HotelUnavailableException(HotelUnavailableException.MESSAGE, ex);
     }
-    HotelError error = parse(ex);
+    HotelError error = parse(ex, status);
     if (status == HttpStatus.CONFLICT.value()) {
       log.info("hotel {} conflict: {}", operation, error.code());
       return new RoomConflictException(conflictCode(error.code()), error.message());
     }
+    return clientError(operation, status, error, badRequestPassesThrough);
+  }
+
+  private static HotelClientException clientError(
+      String operation, int status, HotelError error, boolean badRequestPassesThrough) {
     if (status == HttpStatus.NOT_FOUND.value()
         && ErrorCode.ROOM_NOT_FOUND.name().equals(error.code())) {
       log.info("hotel {} room not found: {}", operation, error.message());
@@ -58,12 +70,12 @@ class HotelErrorMapper {
         status,
         error.code(),
         error.message());
-    return new HotelClientException(ErrorCode.INTERNAL_ERROR, status, "Unexpected error");
+    return new HotelClientException(ErrorCode.INTERNAL_ERROR, status, ErrorDtos.UNEXPECTED);
   }
 
   /**
    * Код и {@code fieldErrors} Hotel доходят до клиента: иначе {@code limit=0} давал бы безликий
-   * {@code BAD_REQUEST} без указания поля (ревью T-005, F8).
+   * {@code BAD_REQUEST} без указания поля.
    */
   private static HotelClientException badRequest(HotelError error) {
     int status = HttpStatus.BAD_REQUEST.value();
@@ -86,7 +98,7 @@ class HotelErrorMapper {
     return ex.getCause() instanceof HttpRetryException retry ? retry.responseCode() : NO_STATUS;
   }
 
-  private HotelError parse(FeignException ex) {
+  private HotelError parse(FeignException ex, int status) {
     try {
       JsonNode body = objectMapper.readTree(ex.contentUTF8());
       if (body != null && body.hasNonNull("error")) {
@@ -96,7 +108,7 @@ class HotelErrorMapper {
     } catch (IOException | RuntimeException e) {
       log.debug("hotel error body is not an ErrorDto", e);
     }
-    return new HotelError(null, "Hotel service responded with status " + ex.status(), null);
+    return new HotelError(null, "Hotel service responded with status " + status, null);
   }
 
   private static List<FieldErrorDto> fieldErrors(JsonNode body) {
@@ -112,7 +124,7 @@ class HotelErrorMapper {
     return result;
   }
 
-  /** Неизвестный код 409 — всё равно конфликт номера; клиенту не отдаём код вне errors.md. */
+  /** Неизвестный код 409 — всё равно конфликт номера; клиенту не отдаём код вне ErrorCode. */
   private static ErrorCode conflictCode(String hotelCode) {
     return Arrays.stream(ErrorCode.values())
         .filter(code -> code.name().equals(hotelCode))

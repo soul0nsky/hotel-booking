@@ -2,12 +2,10 @@ package ru.mifi.hotelbooking.booking.exception;
 
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.validation.ConstraintViolationException;
 import java.time.Clock;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -40,8 +38,6 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RequiredArgsConstructor
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
-  public static final String TRACE_ID_MDC_KEY = "traceId";
-
   private final Clock clock;
 
   @ExceptionHandler(DomainException.class)
@@ -54,18 +50,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   public ResponseEntity<ErrorDto> handleCallNotPermitted(
       CallNotPermittedException ex, HttpServletRequest request) {
     return respond(
-        ErrorCode.HOTEL_UNAVAILABLE, "Hotel service is unavailable", request.getRequestURI(), null);
-  }
-
-  @ExceptionHandler(ConstraintViolationException.class)
-  public ResponseEntity<ErrorDto> handleConstraintViolation(
-      ConstraintViolationException ex, HttpServletRequest request) {
-    List<FieldErrorDto> fieldErrors =
-        ex.getConstraintViolations().stream()
-            .map(v -> new FieldErrorDto(v.getPropertyPath().toString(), v.getMessage()))
-            .toList();
-    return respond(
-        ErrorCode.VALIDATION_FAILED, "Validation failed", request.getRequestURI(), fieldErrors);
+        ErrorCode.HOTEL_UNAVAILABLE,
+        HotelUnavailableException.MESSAGE,
+        request.getRequestURI(),
+        null);
   }
 
   /** Сортировка по полю, которого нет в сущности (если белый список его пропустил). */
@@ -102,7 +90,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ErrorDto> handleUnexpected(Exception ex, HttpServletRequest request) {
     log.error("Unexpected error on {} {}", request.getMethod(), request.getRequestURI(), ex);
-    return respond(ErrorCode.INTERNAL_ERROR, "Unexpected error", request.getRequestURI(), null);
+    return respond(ErrorCode.INTERNAL_ERROR, ErrorDtos.UNEXPECTED, request.getRequestURI(), null);
   }
 
   @Override
@@ -147,38 +135,25 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       WebRequest request) {
     ErrorCode code = codeFor(statusCode);
     String message =
-        code == ErrorCode.INTERNAL_ERROR ? "Unexpected error" : messageFor(body, statusCode);
+        code == ErrorCode.INTERNAL_ERROR ? ErrorDtos.UNEXPECTED : messageFor(body, statusCode);
     if (code == ErrorCode.INTERNAL_ERROR) {
       log.error("Unexpected MVC error on {}", pathOf(request), ex);
     }
-    ErrorDto error = errorDto(statusCode.value(), code, message, pathOf(request), null);
+    ErrorDto error = ErrorDtos.of(clock, statusCode.value(), code, message, pathOf(request), null);
     return ResponseEntity.status(statusCode).headers(headers).body(error);
   }
 
   private ResponseEntity<Object> validationFailed(
       HttpHeaders headers, WebRequest request, List<FieldErrorDto> fieldErrors) {
     ErrorCode code = ErrorCode.VALIDATION_FAILED;
-    ErrorDto error =
-        errorDto(code.status().value(), code, "Validation failed", pathOf(request), fieldErrors);
+    ErrorDto error = ErrorDtos.of(clock, code, "Validation failed", pathOf(request), fieldErrors);
     return ResponseEntity.status(code.status()).headers(headers).body(error);
   }
 
   private ResponseEntity<ErrorDto> respond(
       ErrorCode code, String message, String path, List<FieldErrorDto> fieldErrors) {
     return ResponseEntity.status(code.status())
-        .body(errorDto(code.status().value(), code, message, path, fieldErrors));
-  }
-
-  private ErrorDto errorDto(
-      int status, ErrorCode code, String message, String path, List<FieldErrorDto> fieldErrors) {
-    return new ErrorDto(
-        clock.instant(),
-        status,
-        code.name(),
-        message,
-        path,
-        MDC.get(TRACE_ID_MDC_KEY),
-        fieldErrors);
+        .body(ErrorDtos.of(clock, code, message, path, fieldErrors));
   }
 
   private static ErrorCode codeFor(HttpStatusCode statusCode) {

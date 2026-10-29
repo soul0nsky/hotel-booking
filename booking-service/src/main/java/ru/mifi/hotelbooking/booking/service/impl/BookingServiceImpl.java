@@ -44,7 +44,7 @@ public class BookingServiceImpl implements BookingService {
       pending = bookingSteps.createPending(userId, request);
     } catch (DataIntegrityViolationException ex) {
       // Параллельный запрос с тем же ключом вставил бронь первым. Транзакция createPending уже
-      // откатана, перечитываем в новой (contracts/README.md).
+      // откатана, перечитываем в новой (docs/saga.md §«Идемпотентность»).
       return bookingSteps
           .findByRequestId(userId, request.requestId())
           .map(this::repeated)

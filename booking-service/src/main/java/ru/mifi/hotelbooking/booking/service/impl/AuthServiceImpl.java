@@ -14,8 +14,8 @@ import ru.mifi.hotelbooking.booking.entity.Role;
 import ru.mifi.hotelbooking.booking.entity.User;
 import ru.mifi.hotelbooking.booking.exception.UnauthorizedException;
 import ru.mifi.hotelbooking.booking.repository.UserRepository;
+import ru.mifi.hotelbooking.booking.security.JwtService;
 import ru.mifi.hotelbooking.booking.service.AuthService;
-import ru.mifi.hotelbooking.booking.service.JwtService;
 import ru.mifi.hotelbooking.booking.service.UserService;
 
 @Slf4j
@@ -55,13 +55,7 @@ public class AuthServiceImpl implements AuthService {
     return issueToken(created.username(), created.id(), created.role());
   }
 
-  /**
-   * Без {@code @Transactional}: BCrypt (~0,1 с) не должен держать соединение пула. Сам {@code
-   * findByUsername} тоже выполняется без транзакции — {@code readOnly} у {@code
-   * SimpleJpaRepository} распространяется только на унаследованные CRUD-методы, query-методы Spring
-   * Data его не наследуют; при {@code open-in-view: false} соединение берётся на время запроса и
-   * сразу возвращается в пул, так что проверка пароля его не держит.
-   */
+  /** Без {@code @Transactional}: BCrypt (~0,1 с) не должен держать соединение пула. */
   @Override
   public AuthResponse login(LoginRequest request) {
     Optional<User> user = userRepository.findByUsername(request.username());

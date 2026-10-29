@@ -36,7 +36,7 @@ eureka:
     service-url:
       defaultZone: http://localhost:8761/eureka
 
-# Reaper зависших броней (ADR-004, api-booking.md §Reaper); в тестах выключен — метод зовётся напрямую.
+# Reaper зависших броней (ADR-004, docs/saga.md §«Reaper»); в тестах выключен — метод зовётся напрямую.
 booking:
   reaper:
     enabled: true

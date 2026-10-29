@@ -5,7 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 
-/** JWT для MockMvc с claims по security.md, без реальных ключей. */
+/** JWT для MockMvc с claims по ADR-002/ADR-003, без реальных ключей. */
 public final class TestJwt {
 
   private TestJwt() {}

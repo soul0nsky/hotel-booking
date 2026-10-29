@@ -8,7 +8,7 @@ import ru.mifi.hotelbooking.booking.client.dto.RoomResponse;
 
 /**
  * Вызовы Hotel с Retry/CircuitBreaker и переводом ответов в доменные исключения (ADR-005,
- * api-booking.md §«Ручной выбор»):
+ * docs/saga.md §«Исходы POST /api/bookings»):
  *
  * <ul>
  *   <li>409 → {@link ru.mifi.hotelbooking.booking.exception.RoomConflictException} с кодом Hotel;

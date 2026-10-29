@@ -32,8 +32,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import ru.mifi.hotelbooking.booking.entity.Role;
 import ru.mifi.hotelbooking.booking.entity.User;
 import ru.mifi.hotelbooking.booking.repository.UserRepository;
+import ru.mifi.hotelbooking.booking.security.JwtService;
 import ru.mifi.hotelbooking.booking.security.ServiceTokenProvider;
-import ru.mifi.hotelbooking.booking.service.JwtService;
 
 /**
  * Прод-конфигурация безопасности без {@code TestSecurityConfig}: здесь {@code @PreAuthorize}

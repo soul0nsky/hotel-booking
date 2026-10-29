@@ -1,4 +1,4 @@
-package ru.mifi.hotelbooking.booking.service;
+package ru.mifi.hotelbooking.booking.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -21,7 +21,10 @@ import ru.mifi.hotelbooking.booking.entity.BookingStatus;
 import ru.mifi.hotelbooking.booking.entity.Role;
 import ru.mifi.hotelbooking.booking.entity.User;
 
-/** Сага с ручным выбором номера: таблица api-booking.md §«Ручной выбор», строка за строкой. */
+/**
+ * Сага с ручным выбором номера: таблица docs/saga.md §«Исходы POST /api/bookings», строка за
+ * строкой.
+ */
 class BookingSagaIntegrationTest extends BookingSagaTestBase {
 
   private static final long ROOM_ID = 7L;

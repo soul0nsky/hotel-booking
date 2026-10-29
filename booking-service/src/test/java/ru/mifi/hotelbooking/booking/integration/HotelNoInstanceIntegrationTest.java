@@ -33,10 +33,10 @@ import ru.mifi.hotelbooking.booking.support.MutableClockConfig;
 import ru.mifi.hotelbooking.booking.support.TestJwt;
 
 /**
- * «Нет инстанса Hotel» (api-booking.md: «нет инстанса» — строка 5xx таблицы). Здесь у Feign-клиента
- * нет {@code url}: адрес ищет Spring Cloud LoadBalancer, а discovery без Eureka — {@link
- * SimpleDiscoveryClient} без единого инстанса. LoadBalancer отвечает Feign-у 503, адаптер переводит
- * его в {@code HotelUnavailableException} — тот же путь, что у упавшего Hotel.
+ * «Нет инстанса Hotel» (docs/saga.md: «нет инстанса» — строка 5xx таблицы исходов). Здесь у
+ * Feign-клиента нет {@code url}: адрес ищет Spring Cloud LoadBalancer, а discovery без Eureka —
+ * {@link SimpleDiscoveryClient} без единого инстанса. LoadBalancer отвечает Feign-у 503, адаптер
+ * переводит его в {@code HotelUnavailableException} — тот же путь, что у упавшего Hotel.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

@@ -8,9 +8,8 @@ import ru.mifi.hotelbooking.booking.exception.ErrorCode;
 import ru.mifi.hotelbooking.booking.exception.HotelClientException;
 
 /**
- * Снятие блокировки в Hotel по общему правилу api-booking.md §«Release»: одно место для саги,
- * отмены пользователем и reaper. Release идемпотентен в Hotel (повтор или «надгробие» — 200),
- * поэтому повторный вызов из reaper безопасен.
+ * Снятие блокировки в Hotel — одно место для саги, отмены пользователем и reaper (docs/saga.md
+ * §«Отмена»). Release идемпотентен в Hotel, повторный вызов безопасен.
  */
 @Slf4j
 @Component
@@ -21,9 +20,8 @@ public class ReservationReleaser {
   private final BookingSteps bookingSteps;
 
   /**
-   * Instance {@code hotelRelease}: только Retry, без breaker — компенсация нужна именно тогда,
-   * когда Hotel сбоит. Неуспех не бросается: {@code hotel_released} остаётся {@code false},
-   * добирает reaper.
+   * Вызов {@link HotelClientAdapter#release}. Неуспех не бросается: {@code hotel_released} остаётся
+   * {@code false}, добирает reaper.
    *
    * @return {@code true}, если {@code hotel_released} выставлен
    */

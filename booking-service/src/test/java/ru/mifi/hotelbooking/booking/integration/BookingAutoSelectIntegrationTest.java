@@ -18,7 +18,7 @@ import ru.mifi.hotelbooking.booking.entity.BookingStatus;
 import ru.mifi.hotelbooking.booking.entity.Role;
 import ru.mifi.hotelbooking.booking.entity.User;
 
-/** Автоподбор: api-booking.md §«Автоподбор» по пунктам. */
+/** Автоподбор: docs/saga.md §«Автоподбор» по пунктам. */
 class BookingAutoSelectIntegrationTest extends BookingSagaTestBase {
 
   @Test

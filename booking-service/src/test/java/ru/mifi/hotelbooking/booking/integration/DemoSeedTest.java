@@ -31,8 +31,8 @@ import ru.mifi.hotelbooking.booking.repository.BookingRepository;
 import ru.mifi.hotelbooking.booking.repository.UserRepository;
 
 /**
- * Единственный тест на профиле demo (ADR-009): сиды грузятся и согласованы с seeds.md. Своя БД,
- * чтобы сиды не попали в контексты профиля test.
+ * Единственный тест на профиле demo (ADR-009): сиды грузятся и согласованы с docs/database.md
+ * §«Демо-данные». Своя БД, чтобы сиды не попали в контексты профиля test.
  */
 @SpringBootTest(
     properties = {

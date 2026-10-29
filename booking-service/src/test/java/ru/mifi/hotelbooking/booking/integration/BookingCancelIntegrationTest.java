@@ -23,7 +23,7 @@ import ru.mifi.hotelbooking.booking.entity.Role;
 import ru.mifi.hotelbooking.booking.entity.User;
 import ru.mifi.hotelbooking.booking.support.TestJwt;
 
-/** {@code DELETE /api/bookings/{id}}: api-booking.md §«GET/DELETE», ADR-004, ADR-007. */
+/** {@code DELETE /api/bookings/{id}}: docs/saga.md §«Отмена», ADR-004, ADR-007. */
 class BookingCancelIntegrationTest extends BookingSagaTestBase {
 
   private static final long ROOM_ID = 7L;

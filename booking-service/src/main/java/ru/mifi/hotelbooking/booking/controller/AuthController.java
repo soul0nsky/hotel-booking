@@ -33,10 +33,7 @@ public class AuthController {
 
   private final AuthService authService;
 
-  /**
-   * 201 без {@code Location} (README контрактов): {@code /api/users/{id}} самому пользователю
-   * закрыт.
-   */
+  /** 201 без {@code Location}: {@code /api/users/{id}} самому пользователю закрыт. */
   @Operation(summary = "Регистрация с ролью USER; сразу возвращает токен")
   @ApiResponse(responseCode = "201", description = "Пользователь создан, токен выдан")
   @ApiResponse(

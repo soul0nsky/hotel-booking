@@ -27,7 +27,7 @@ import ru.mifi.hotelbooking.booking.exception.ConflictException;
 import ru.mifi.hotelbooking.booking.exception.ErrorCode;
 import ru.mifi.hotelbooking.booking.exception.UnauthorizedException;
 import ru.mifi.hotelbooking.booking.repository.UserRepository;
-import ru.mifi.hotelbooking.booking.service.JwtService;
+import ru.mifi.hotelbooking.booking.security.JwtService;
 import ru.mifi.hotelbooking.booking.service.UserService;
 
 /**

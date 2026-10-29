@@ -27,7 +27,7 @@ import ru.mifi.hotelbooking.booking.entity.User;
 import ru.mifi.hotelbooking.booking.support.TestJwt;
 
 /**
- * Reaper (ADR-004, api-booking.md §Reaper): метод вызывается напрямую, расписание в тестах
+ * Reaper (ADR-004, docs/saga.md §«Reaper»): метод вызывается напрямую, расписание в тестах
  * выключено ({@code booking.reaper.enabled=false}), время двигает {@code MutableClock}.
  */
 class BookingReaperIntegrationTest extends BookingSagaTestBase {

@@ -6,6 +6,8 @@ package ru.mifi.hotelbooking.booking.exception;
  */
 public class HotelUnavailableException extends DomainException {
 
+  public static final String MESSAGE = "Hotel service is unavailable";
+
   public HotelUnavailableException(String message, Throwable cause) {
     super(ErrorCode.HOTEL_UNAVAILABLE, message);
     initCause(cause);

@@ -2,6 +2,7 @@ package ru.mifi.hotelbooking.booking.service.impl;
 
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -17,7 +18,7 @@ import ru.mifi.hotelbooking.booking.exception.HotelUnavailableException;
 import ru.mifi.hotelbooking.booking.exception.RoomConflictException;
 
 /**
- * Оркестратор саги бронирования (ADR-004, ADR-005, api-booking.md §«POST /api/bookings»). Сам
+ * Оркестратор саги бронирования (ADR-004, ADR-005, docs/saga.md §«Исходы POST /api/bookings»). Сам
  * транзакций не открывает: шаги — {@link BookingSteps}, вызовы Hotel — между ними, вне транзакции.
  * На вход получает PENDING, уже зафиксированный в БД, и доводит его до CONFIRMED или CANCELLED.
  */
@@ -27,7 +28,7 @@ import ru.mifi.hotelbooking.booking.exception.RoomConflictException;
 public class BookingSaga {
 
   static final int MAX_AUTO_SELECT_ATTEMPTS = 3;
-  static final String HOTEL_UNAVAILABLE_REASON = "Hotel service is unavailable";
+  static final String HOTEL_UNAVAILABLE_REASON = HotelUnavailableException.MESSAGE;
 
   private final BookingSteps bookingSteps;
   private final HotelClientAdapter hotelClientAdapter;
@@ -72,41 +73,40 @@ public class BookingSaga {
    * этой попытки. Так у брони не больше одной возможной ACTIVE-резервации.
    */
   private Booking bookAutoSelected(Booking booking, Long hotelId) {
-    long bookingId = booking.getId();
     List<RoomResponse> rooms = recommendRooms(booking, hotelId);
-    List<RoomResponse> candidates =
-        rooms.subList(0, Math.min(rooms.size(), MAX_AUTO_SELECT_ATTEMPTS));
-    for (int i = 0; i < candidates.size(); i++) {
-      long roomId = candidates.get(i).id();
-      if (!bookingSteps.assignRoom(bookingId, roomId)) {
-        // reaper отменил бронь между попытками; прошлые попытки получили 409/404 — снимать нечего
-        log.warn("booking {} was cancelled during auto-select", bookingId);
-        throw BookingCancelledException.of(
-            ErrorCode.HOTEL_UNAVAILABLE, bookingId, "booking timed out during room selection");
-      }
-      log.info(
-          "booking {} auto-select attempt {}/{} room={}",
-          bookingId,
-          i + 1,
-          candidates.size(),
-          roomId);
-      Attempt attempt = confirm(booking, roomId);
-      switch (attempt.outcome()) {
-        case CONFIRMED -> {
-          return completeConfirmed(bookingId, roomId);
-        }
-        case REJECTED ->
-            log.info("booking {} room={} rejected: {}", bookingId, roomId, attempt.code());
-        case FAILED -> {
-          cancel(bookingId, attempt.reason(), false);
-          reservationReleaser.release(bookingId, roomId);
-          throw BookingCancelledException.of(attempt.code(), bookingId, attempt.reason());
-        }
+    int total = Math.min(rooms.size(), MAX_AUTO_SELECT_ATTEMPTS);
+    for (int i = 0; i < total; i++) {
+      Optional<Booking> confirmed = tryCandidate(booking, rooms.get(i).id(), i + 1, total);
+      if (confirmed.isPresent()) {
+        return confirmed.get();
       }
     }
-    String reason = "no room available for the dates among " + candidates.size() + " recommended";
-    cancel(bookingId, reason, true);
-    throw BookingCancelledException.of(ErrorCode.NO_ROOMS_AVAILABLE, bookingId, reason);
+    String reason = "no room available for the dates among " + total + " recommended";
+    cancel(booking.getId(), reason, true);
+    throw BookingCancelledException.of(ErrorCode.NO_ROOMS_AVAILABLE, booking.getId(), reason);
+  }
+
+  /** Пусто, если номер отклонён (409/404) и можно пробовать следующий. */
+  private Optional<Booking> tryCandidate(Booking booking, long roomId, int attempt, int total) {
+    long bookingId = booking.getId();
+    if (!bookingSteps.assignRoom(bookingId, roomId)) {
+      // reaper отменил бронь между попытками; прошлые попытки получили 409/404 — снимать нечего
+      log.warn("booking {} was cancelled during auto-select", bookingId);
+      throw BookingCancelledException.of(
+          ErrorCode.HOTEL_UNAVAILABLE, bookingId, "booking timed out during room selection");
+    }
+    log.info("booking {} auto-select attempt {}/{} room={}", bookingId, attempt, total, roomId);
+    Attempt result = confirm(booking, roomId);
+    if (result.outcome() == Outcome.CONFIRMED) {
+      return Optional.of(completeConfirmed(bookingId, roomId));
+    }
+    if (result.outcome() == Outcome.FAILED) {
+      cancel(bookingId, result.reason(), false);
+      reservationReleaser.release(bookingId, roomId);
+      throw BookingCancelledException.of(result.code(), bookingId, result.reason());
+    }
+    log.info("booking {} room={} rejected: {}", bookingId, roomId, result.code());
+    return Optional.empty();
   }
 
   private List<RoomResponse> recommendRooms(Booking booking, Long hotelId) {
@@ -160,7 +160,7 @@ public class BookingSaga {
     }
   }
 
-  /** Ответ Hotel на confirm по таблице api-booking.md §«Ручной выбор». */
+  /** Ответ Hotel на confirm по таблице docs/saga.md §«Исходы POST /api/bookings». */
   private Attempt confirm(Booking booking, long roomId) {
     try {
       hotelClientAdapter.confirm(

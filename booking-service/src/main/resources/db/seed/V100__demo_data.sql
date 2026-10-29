@@ -1,4 +1,4 @@
--- Демо-данные Booking (contracts/seeds.md). Подключаются только в профиле demo.
+-- Демо-данные Booking (docs/database.md §«Демо-данные»). Подключаются только в профиле demo.
 -- Пароли: admin / admin12345, user1 / user12345, user2 / user12345 (BCrypt, сила 10).
 INSERT INTO users (id, username, password, role) VALUES
     (1, 'admin', '$2a$10$TXufdRh.pWl0m1NNoljxcOTGtU.M2qNFf/YqyoJ9QrwwXJuv.DIdC', 'ADMIN'),

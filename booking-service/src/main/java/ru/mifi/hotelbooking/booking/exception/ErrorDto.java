@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.List;
 
-/** Единое тело ошибки всех эндпойнтов (contracts/errors.md). */
+/** Единое тело ошибки всех эндпойнтов (README §«Эндпойнты»). */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ErrorDto(
     Instant timestamp,

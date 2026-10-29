@@ -24,7 +24,10 @@ import ru.mifi.hotelbooking.booking.entity.BookingStatus;
 import ru.mifi.hotelbooking.booking.entity.Role;
 import ru.mifi.hotelbooking.booking.entity.User;
 
-/** Идемпотентность по {@code UNIQUE(user_id, request_id)} (ADR-004, api-booking.md шаг 1). */
+/**
+ * Идемпотентность по {@code UNIQUE(user_id, request_id)} (ADR-004, docs/saga.md
+ * §«Идемпотентность»).
+ */
 class BookingIdempotencyIntegrationTest extends BookingSagaTestBase {
 
   private static final long ROOM_ID = 7L;

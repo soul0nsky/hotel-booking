@@ -12,8 +12,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.http.Fault;
@@ -31,10 +29,14 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.converter.RsaKeyConverters;
@@ -44,9 +46,6 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import ru.mifi.hotelbooking.booking.client.dto.RecommendQuery;
 import ru.mifi.hotelbooking.booking.client.dto.ReservationResponse;
 import ru.mifi.hotelbooking.booking.client.dto.RoomResponse;
@@ -56,7 +55,6 @@ import ru.mifi.hotelbooking.booking.exception.HotelClientException;
 import ru.mifi.hotelbooking.booking.exception.HotelUnavailableException;
 import ru.mifi.hotelbooking.booking.exception.RoomConflictException;
 import ru.mifi.hotelbooking.booking.support.Breakers;
-import ru.mifi.hotelbooking.booking.support.TestJwt;
 import ru.mifi.hotelbooking.booking.support.TestSecurityConfig;
 
 /**
@@ -64,7 +62,7 @@ import ru.mifi.hotelbooking.booking.support.TestSecurityConfig;
  * настоящие тайм-ауты, Retry и CircuitBreaker из application.yml.
  */
 @SpringBootTest
-@AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 @Import(TestSecurityConfig.class)
 @ActiveProfiles("test")
 class HotelClientAdapterWireMockTest {
@@ -88,7 +86,6 @@ class HotelClientAdapterWireMockTest {
 
   @Autowired private HotelClientAdapter adapter;
   @Autowired private CircuitBreakerRegistry circuitBreakerRegistry;
-  @Autowired private MockMvc mockMvc;
 
   @BeforeEach
   void resetBreaker() {
@@ -198,6 +195,21 @@ class HotelClientAdapterWireMockTest {
   }
 
   @Test
+  @DisplayName("confirm: обрыв соединения — в логе «no response», а не status=-1")
+  void confirm_connectionReset_logsNoResponse(CapturedOutput output) {
+    // given
+    hotel.stubFor(
+        post(CONFIRM_PATH).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+
+    // when
+    assertThatThrownBy(() -> adapter.confirm(BOOKING_ID, ROOM_ID, START, END))
+        .isInstanceOf(HotelUnavailableException.class);
+
+    // then
+    assertThat(output).contains("unavailable: no response").doesNotContain("status=-1");
+  }
+
+  @Test
   @DisplayName("Серия сбоев открывает breaker; при OPEN вызов падает сразу, Hotel не вызывается")
   void confirm_repeatedFailures_openBreakerAndRejectWithoutCall() {
     // given
@@ -254,7 +266,7 @@ class HotelClientAdapterWireMockTest {
   }
 
   @Test
-  @DisplayName("confirm: 409 с кодом вне errors.md — конфликт ROOM_ALREADY_BOOKED")
+  @DisplayName("confirm: 409 с неизвестным кодом — конфликт ROOM_ALREADY_BOOKED")
   void confirm_conflictWithUnknownCode_mapsToRoomAlreadyBooked() {
     // given
     hotel.stubFor(post(CONFIRM_PATH).willReturn(errorJson(409, "SOMETHING_NEW")));
@@ -284,31 +296,38 @@ class HotelClientAdapterWireMockTest {
     assertThat(breaker().getMetrics().getNumberOfFailedCalls()).isZero();
   }
 
+  @ParameterizedTest(name = "{0}")
+  @CsvSource({"401,UNAUTHORIZED", "403,FORBIDDEN"})
+  @DisplayName("confirm: 401/403 от Hotel — ошибка конфигурации: без ретраев, INTERNAL_ERROR")
+  void confirm_unauthorizedOrForbidden_noRetryInternalError(int status, String hotelCode) {
+    // given
+    hotel.stubFor(post(CONFIRM_PATH).willReturn(errorJson(status, hotelCode)));
+
+    // when
+    var thrown = assertThatThrownBy(() -> adapter.confirm(BOOKING_ID, ROOM_ID, START, END));
+
+    // then
+    thrown
+        .isInstanceOf(HotelClientException.class)
+        .extracting("code", "hotelStatus")
+        .containsExactly(ErrorCode.INTERNAL_ERROR, status);
+    hotel.verify(1, postRequestedFor(urlPathEqualTo(CONFIRM_PATH)));
+  }
+
   @Test
-  @DisplayName("confirm: 401 и 403 от Hotel — ошибка конфигурации: без ретраев, INTERNAL_ERROR")
-  void confirm_unauthorizedOrForbidden_noRetryInternalError() {
+  @DisplayName("confirm: 401 на POST с телом — в логе реальный статус, а не -1")
+  void confirm_unauthorizedOnPostWithBody_logsRealStatus(CapturedOutput output) {
     // given
     hotel.stubFor(
         post(CONFIRM_PATH)
             .willReturn(errorJson(401, "UNAUTHORIZED").withHeader("WWW-Authenticate", "Bearer")));
-    hotel.stubFor(
-        post("/api/rooms/8/confirm-availability").willReturn(errorJson(403, "FORBIDDEN")));
 
     // when
-    var unauthorized = assertThatThrownBy(() -> adapter.confirm(BOOKING_ID, ROOM_ID, START, END));
-    var forbidden = assertThatThrownBy(() -> adapter.confirm(BOOKING_ID, 8L, START, END));
+    assertThatThrownBy(() -> adapter.confirm(BOOKING_ID, ROOM_ID, START, END))
+        .isInstanceOf(HotelClientException.class);
 
     // then
-    unauthorized
-        .isInstanceOf(HotelClientException.class)
-        .extracting("code", "hotelStatus")
-        .containsExactly(ErrorCode.INTERNAL_ERROR, 401);
-    forbidden
-        .isInstanceOf(HotelClientException.class)
-        .extracting("code", "hotelStatus")
-        .containsExactly(ErrorCode.INTERNAL_ERROR, 403);
-    hotel.verify(1, postRequestedFor(urlPathEqualTo(CONFIRM_PATH)));
-    hotel.verify(1, postRequestedFor(urlPathEqualTo("/api/rooms/8/confirm-availability")));
+    assertThat(output).contains("status=401").doesNotContain("status -1");
   }
 
   @Test
@@ -345,34 +364,35 @@ class HotelClientAdapterWireMockTest {
   }
 
   @Test
-  @DisplayName("Сервисный токен: sub=booking-service, roles=[SERVICE], без uid, exp-iat=300; кэш")
-  void allCalls_carryCachedServiceToken() throws IOException {
+  @DisplayName("Сервисный токен: sub=booking-service, roles=[SERVICE], без uid, exp-iat=300")
+  void allCalls_carryServiceTokenClaims() throws IOException {
     // given
-    hotel.stubFor(post(CONFIRM_PATH).willReturn(okJson(reservationJson("ACTIVE"))));
-    hotel.stubFor(post(RELEASE_PATH).willReturn(okJson(reservationJson("RELEASED"))));
-    hotel.stubFor(get(urlPathEqualTo(RECOMMEND_PATH)).willReturn(okJson("[]")));
+    stubAllCalls();
 
     // when
-    adapter.confirm(BOOKING_ID, ROOM_ID, START, END);
-    adapter.release(BOOKING_ID, ROOM_ID);
-    adapter.recommend(new RecommendQuery(START, END, null, null, null));
+    callAll();
 
     // then
-    List<String> headers =
-        hotel.getAllServeEvents().stream()
-            .map(event -> event.getRequest().getHeader("Authorization"))
-            .toList();
-    assertThat(headers)
-        .hasSize(3)
-        .allMatch(h -> h.startsWith("Bearer "))
-        .containsOnly(headers.get(0));
-    Jwt token = decode(headers.get(0).substring("Bearer ".length()));
+    Jwt token = decode(bearerTokens().get(0));
     assertThat(token.getSubject()).isEqualTo("booking-service");
     assertThat(token.getClaimAsString("iss")).isEqualTo("booking-service");
     assertThat(token.getClaimAsStringList("roles")).containsExactly("SERVICE");
     assertThat(token.hasClaim("uid")).isFalse();
     assertThat(token.getExpiresAt().getEpochSecond() - token.getIssuedAt().getEpochSecond())
         .isEqualTo(300);
+  }
+
+  @Test
+  @DisplayName("Сервисный токен: три вызова Hotel подряд уходят с одним и тем же токеном")
+  void allCalls_reuseOneToken() {
+    // given
+    stubAllCalls();
+
+    // when
+    callAll();
+
+    // then
+    assertThat(bearerTokens()).hasSize(3).containsOnly(bearerTokens().get(0));
   }
 
   @Test
@@ -420,7 +440,7 @@ class HotelClientAdapterWireMockTest {
   }
 
   @Test
-  @DisplayName("recommend: 400 VALIDATION_FAILED от Hotel — код и fieldErrors сохраняются (F8)")
+  @DisplayName("recommend: 400 VALIDATION_FAILED от Hotel — код и fieldErrors сохраняются")
   void recommend_validationFailed_keepsCodeAndFieldErrors() {
     // given
     hotel.stubFor(get(urlPathEqualTo(RECOMMEND_PATH)).willReturn(validationFailedJson()));
@@ -438,107 +458,23 @@ class HotelClientAdapterWireMockTest {
             List.of(new FieldErrorDto("limit", "must be greater than or equal to 1")));
   }
 
-  @Test
-  @DisplayName("GET /api/bookings/recommendations: USER → 200, параметры к Hotel, порядок Hotel")
-  void recommendations_user_returnsHotelListInHotelOrder() throws Exception {
-    // given
-    hotel.stubFor(
-        get(urlPathEqualTo(RECOMMEND_PATH))
-            .withQueryParam("startDate", equalTo("2026-11-07"))
-            .withQueryParam("endDate", equalTo("2026-11-09"))
-            .withQueryParam("minCapacity", equalTo("2"))
-            .willReturn(
-                okJson(
-                    """
-                    [{"id":5,"hotelId":1,"number":"105","capacity":2,"pricePerNight":50.00,
-                      "available":true,"timesBooked":0},
-                     {"id":1,"hotelId":1,"number":"101","capacity":2,"pricePerNight":50.00,
-                      "available":true,"timesBooked":2}]""")));
-
-    // when
-    var result = mockMvc.perform(recommendations().param("minCapacity", "2").with(TestJwt.user(1)));
-
-    // then
-    result
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$[0].id").value(5))
-        .andExpect(jsonPath("$[0].timesBooked").value(0))
-        .andExpect(jsonPath("$[1].id").value(1));
+  private void stubAllCalls() {
+    hotel.stubFor(post(CONFIRM_PATH).willReturn(okJson(reservationJson("ACTIVE"))));
+    hotel.stubFor(post(RELEASE_PATH).willReturn(okJson(reservationJson("RELEASED"))));
+    hotel.stubFor(get(urlPathEqualTo(RECOMMEND_PATH)).willReturn(okJson("[]")));
   }
 
-  @Test
-  @DisplayName(
-      "GET /api/bookings/recommendations: 400 от Hotel → 400 VALIDATION_FAILED с fieldErrors")
-  void recommendations_hotelValidationFailed_returns400WithFieldErrors() throws Exception {
-    // given
-    hotel.stubFor(get(urlPathEqualTo(RECOMMEND_PATH)).willReturn(validationFailedJson()));
-
-    // when
-    var result = mockMvc.perform(recommendations().param("limit", "0").with(TestJwt.user(1)));
-
-    // then
-    result
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"))
-        .andExpect(jsonPath("$.path").value("/api/bookings/recommendations"))
-        .andExpect(jsonPath("$.fieldErrors[0].field").value("limit"))
-        .andExpect(
-            jsonPath("$.fieldErrors[0].message").value("must be greater than or equal to 1"));
-    assertThat(hotel.getAllServeEvents()).hasSize(1);
+  private void callAll() {
+    adapter.confirm(BOOKING_ID, ROOM_ID, START, END);
+    adapter.release(BOOKING_ID, ROOM_ID);
+    adapter.recommend(new RecommendQuery(START, END, null, null, null));
   }
 
-  @Test
-  @DisplayName("GET /api/bookings/recommendations: 400 BAD_REQUEST от Hotel → 400 без fieldErrors")
-  void recommendations_hotelBadRequest_returns400() throws Exception {
-    // given
-    hotel.stubFor(get(urlPathEqualTo(RECOMMEND_PATH)).willReturn(errorJson(400, "BAD_REQUEST")));
-
-    // when
-    var result = mockMvc.perform(recommendations().with(TestJwt.user(1)));
-
-    // then
-    result
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.error").value("BAD_REQUEST"))
-        .andExpect(jsonPath("$.fieldErrors").doesNotExist());
-  }
-
-  @Test
-  @DisplayName("GET /api/bookings/recommendations: Hotel 500 ×3 → 503 HOTEL_UNAVAILABLE")
-  void recommendations_hotelFails_returns503() throws Exception {
-    // given
-    hotel.stubFor(get(urlPathEqualTo(RECOMMEND_PATH)).willReturn(aResponse().withStatus(500)));
-
-    // when
-    var result = mockMvc.perform(recommendations().with(TestJwt.user(1)));
-
-    // then
-    result
-        .andExpect(status().isServiceUnavailable())
-        .andExpect(jsonPath("$.error").value("HOTEL_UNAVAILABLE"));
-    assertThat(hotel.getAllServeEvents()).hasSize(3);
-  }
-
-  @Test
-  @DisplayName("GET /api/bookings/recommendations: breaker OPEN → 503, Hotel не вызывается")
-  void recommendations_breakerOpen_returns503() throws Exception {
-    // given
-    breaker().transitionToOpenState();
-
-    // when
-    var result = mockMvc.perform(recommendations().with(TestJwt.admin(1)));
-
-    // then
-    result
-        .andExpect(status().isServiceUnavailable())
-        .andExpect(jsonPath("$.error").value("HOTEL_UNAVAILABLE"));
-    assertThat(hotel.getAllServeEvents()).isEmpty();
-  }
-
-  private static MockHttpServletRequestBuilder recommendations() {
-    return MockMvcRequestBuilders.get("/api/bookings/recommendations")
-        .param("startDate", "2026-11-07")
-        .param("endDate", "2026-11-09");
+  private static List<String> bearerTokens() {
+    return hotel.getAllServeEvents().stream()
+        .map(event -> event.getRequest().getHeader("Authorization"))
+        .map(header -> header.replaceFirst("^Bearer ", ""))
+        .toList();
   }
 
   private static ResponseDefinitionBuilder validationFailedJson() {

@@ -4,7 +4,7 @@ import java.util.List;
 import ru.mifi.hotelbooking.booking.client.dto.RecommendQuery;
 import ru.mifi.hotelbooking.booking.client.dto.RoomResponse;
 
-/** Рекомендации номеров — прокси Hotel {@code /api/rooms/recommend} (ТЗ :91, ADR-007). */
+/** Рекомендации номеров — прокси Hotel {@code /api/rooms/recommend} (порядок подбора — ADR-007). */
 public interface RoomRecommendationService {
 
   /** Порядок Hotel ({@code times_booked ASC, id ASC}) сохраняется. */

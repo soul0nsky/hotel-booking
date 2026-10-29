@@ -16,7 +16,7 @@ import ru.mifi.hotelbooking.booking.client.dto.RoomResponse;
 import ru.mifi.hotelbooking.booking.config.HotelFeignConfig;
 
 /**
- * HTTP-контракт Hotel (api-hotel.md). Адрес — из Eureka по имени сервиса; тайм-ауты — {@code
+ * HTTP-контракт Hotel. Адрес — из Eureka по имени сервиса; тайм-ауты — {@code
  * spring.cloud.openfeign.client.config.hotel-service}. Напрямую не используется: устойчивость и
  * перевод ответов в доменные исключения — в {@link HotelClientAdapter}.
  */

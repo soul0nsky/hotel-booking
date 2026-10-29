@@ -1,6 +1,6 @@
 package ru.mifi.hotelbooking.booking.dto;
 
-/** Ответ входа и регистрации (security.md): {@code tokenType} всегда "Bearer". */
+/** Ответ входа и регистрации (ADR-002): {@code tokenType} всегда "Bearer". */
 public record AuthResponse(String accessToken, String tokenType, long expiresIn) {
 
   public static final String BEARER = "Bearer";
