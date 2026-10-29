@@ -65,9 +65,9 @@ curl -s -X POST $G/api/auth/register -H "$JSON" -d '{"username":"a","password":"
 ```
 
 **400** `VALIDATION_FAILED`, в `fieldErrors` — два элемента с `field` `username` и `password`
-(порядок не гарантирован). Проверяйте только `field`: текст `message` — стандартное сообщение
-Bean Validation на языке локали JVM (на английской — `size must be between 3 and 50` и
-`size must be between 8 and 72`).
+(порядок не гарантирован). Текст `message` — стандартное сообщение Bean Validation, всегда на
+английском (локаль API зафиксирована): `size must be between 3 and 50` и
+`size must be between 8 and 72`.
 
 ## 3. Безопасность: 401, 403, закрытые INTERNAL-пути
 

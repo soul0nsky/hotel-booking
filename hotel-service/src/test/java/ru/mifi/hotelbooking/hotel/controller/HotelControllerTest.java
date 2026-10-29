@@ -30,6 +30,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -137,6 +138,31 @@ class HotelControllerTest {
         .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("name")))
         .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("city")));
     verifyNoInteractions(hotelService);
+  }
+
+  @Test
+  @DisplayName("Сообщение Bean Validation на английском и при Accept-Language: ru")
+  void create_russianAcceptLanguage_returnsEnglishMessage() throws Exception {
+    // given
+    String body =
+        """
+        {"name":"Отель","address":"addr","city":"%s"}
+        """
+            .formatted("x".repeat(101));
+
+    // when
+    var result =
+        mockMvc.perform(
+            post("/api/hotels")
+                .with(admin())
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "ru")
+                .content(body));
+
+    // then
+    result
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.fieldErrors[0].message").value("size must be between 0 and 100"));
   }
 
   @Test

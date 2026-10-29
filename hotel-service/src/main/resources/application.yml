@@ -19,6 +19,11 @@ spring:
     open-in-view: false
   flyway:
     locations: classpath:db/migration
+  web:
+    # стандартные сообщения Bean Validation в fieldErrors — на английском независимо от локали JVM
+    # и заголовка Accept-Language, как и остальные сообщения API
+    locale: en
+    locale-resolver: fixed
   data:
     web:
       pageable:

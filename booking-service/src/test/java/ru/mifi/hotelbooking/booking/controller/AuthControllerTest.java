@@ -121,6 +121,26 @@ class AuthControllerTest {
   }
 
   @Test
+  @DisplayName("Сообщение Bean Validation на английском и при Accept-Language: ru")
+  void register_russianAcceptLanguage_returnsEnglishMessage() throws Exception {
+    // given
+    String body = credentials("alice", "short");
+
+    // when
+    ResultActions result =
+        mockMvc.perform(
+            post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "ru")
+                .content(body));
+
+    // then
+    result
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.fieldErrors[0].message").value("size must be between 8 and 72"));
+  }
+
+  @Test
   @DisplayName("Регистрация: 30 символов кириллицы (60 байт UTF-8) проходят, 40 (80 байт) — 400")
   void register_passwordOver72Bytes_returns400() throws Exception {
     // given
