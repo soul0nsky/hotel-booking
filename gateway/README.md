@@ -23,7 +23,8 @@
 | Класс | Что делает |
 |---|---|
 | `config.SecurityConfig` | реактивный OAuth2 Resource Server: подпись RS256 публичным ключом, срок, `iss = booking-service` (`JwtIssuerValidator`); без токена открыты `POST /api/auth/**`, health, info, Swagger UI и спецификации; остальное — только с валидным токеном. Роли не проверяет — это делают сервисы |
-| `filter.TraceIdWebFilter` | `WebFilter` с порядком −101 (раньше Security): заголовок `X-Trace-Id` на каждом ответе, включая 401 и 404 без маршрута; строка лога `МЕТОД путь -> статус` с traceId |
+| `filter.TraceIdWebFilter` | `WebFilter` с порядком −101 (раньше Security): заголовок `X-Trace-Id` на каждом ответе, включая 401 и 404 без маршрута |
+| `filter.AccessLogWebFilter` | `WebFilter` с порядком −101: строка access-лога `МЕТОД путь -> статус` с traceId на каждый ответ, включая 401 от Security |
 | `filter.InternalPathBlockFilter` | `GlobalFilter`: после нормализации пути (декодирование, регистр, `/./`, `/../`, `;параметры`, конечный слэш) запросы к `confirm-availability` и `release` → 404 |
 | `exception.GatewayErrorWebExceptionHandler` | ошибки маршрутизации в `ErrorDto`: 404 `NOT_FOUND`, 503 `SERVICE_UNAVAILABLE` (нет инстанса в Eureka), 500 |
 | `exception.ErrorDtoAuthenticationEntryPoint`, `ErrorDtoAccessDeniedHandler` | 401 (`WWW-Authenticate: Bearer`) и 403 в формате `ErrorDto` |
