@@ -47,6 +47,8 @@ public class StatsServiceImpl implements StatsService {
         roomRepository.occupancyByHotel(hotelId, period.from(), period.to());
     long occupied = rows.stream().mapToLong(row -> row.getOccupiedNights().longValue()).sum();
     List<RoomStats> rooms = rows.stream().map(row -> roomStats(row, period.nights())).toList();
+    // available — флаг на сейчас, его истории за период нет: в знаменатель загрузки идёт весь фонд,
+    // а в простой — только продаваемые номера (ремонт — не простой из-за спроса, как в анти-топе)
     List<RoomRef> idle =
         rows.stream()
             .filter(row -> row.getAvailable() && row.getOccupiedNights().longValue() == 0)
