@@ -1,8 +1,7 @@
 package ru.mifi.hotelbooking.hotel.dto;
 
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;
 import ru.mifi.hotelbooking.hotel.validation.DateRange;
 import ru.mifi.hotelbooking.hotel.validation.EndDateAfterStartDate;
@@ -11,7 +10,10 @@ import ru.mifi.hotelbooking.hotel.validation.EndDateAfterStartDate;
 @EndDateAfterStartDate
 public record ConfirmAvailabilityRequest(
     @NotNull Long bookingId,
-    @NotBlank @Size(max = 100) String requestId,
+    @NotNull @Pattern(regexp = ATTEMPT_KEY) String requestId,
     @NotNull LocalDate startDate,
     @NotNull LocalDate endDate)
-    implements DateRange {}
+    implements DateRange {
+
+  public static final String ATTEMPT_KEY = "\\d{1,19}:\\d{1,19}";
+}

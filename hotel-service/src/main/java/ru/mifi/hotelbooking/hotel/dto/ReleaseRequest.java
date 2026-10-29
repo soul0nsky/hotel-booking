@@ -1,8 +1,9 @@
 package ru.mifi.hotelbooking.hotel.dto;
 
-import jakarta.validation.constraints.NotBlank;
+import static ru.mifi.hotelbooking.hotel.dto.ConfirmAvailabilityRequest.ATTEMPT_KEY;
+
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Pattern;
 
 public record ReleaseRequest(
-    @NotNull Long bookingId, @NotBlank @Size(max = 100) String requestId) {}
+    @NotNull Long bookingId, @NotNull @Pattern(regexp = ATTEMPT_KEY) String requestId) {}

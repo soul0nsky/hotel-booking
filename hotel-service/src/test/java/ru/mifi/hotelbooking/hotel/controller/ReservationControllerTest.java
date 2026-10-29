@@ -16,6 +16,8 @@ import static ru.mifi.hotelbooking.hotel.support.Jwts.user;
 import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -148,6 +150,28 @@ class ReservationControllerTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"))
         .andExpect(jsonPath("$.fieldErrors.length()").value(4));
+    verifyNoInteractions(reservationService);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"abc", "7", "1:", ":7", "1:7:9", "-1:7"})
+  @DisplayName(
+      "requestId не в формате <bookingId>:<roomId>: 400 VALIDATION_FAILED, сервис не вызван")
+  void confirm_malformedAttemptKey_returns400(String key) throws Exception {
+    // given
+    String body =
+        """
+        {"bookingId":1,"requestId":"%s","startDate":"2026-12-10","endDate":"2026-12-12"}"""
+            .formatted(key);
+
+    // when
+    var result = mockMvc.perform(confirm(service(), body));
+
+    // then
+    result
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.fieldErrors[0].field").value("requestId"));
     verifyNoInteractions(reservationService);
   }
 
