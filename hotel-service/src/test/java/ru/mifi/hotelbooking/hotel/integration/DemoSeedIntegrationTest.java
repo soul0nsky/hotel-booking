@@ -26,7 +26,7 @@ import ru.mifi.hotelbooking.hotel.service.StatsService;
 /**
  * Единственный тест на профиле demo (ADR-009): сиды (docs/database.md §«Демо-данные») грузятся и
  * согласованы. Сиды считают даты от CURRENT_DATE базы, поэтому здесь системные часы, а не
- * фиксированный Clock.
+ * фиксированный Clock, а день отсчёта тесты берут из самих сидов.
  */
 @SpringBootTest(
     properties = {
@@ -81,12 +81,8 @@ class DemoSeedIntegrationTest {
   @Test
   @DisplayName("Демо-данные: рекомендации отеля 1 на +20..+22 — 103, 102, 101; 104 исключён")
   void demoProfile_recommendScenario() {
-    // given: день загрузки сидов восстановлен из них самих (резервация 7 начинается через 20 дней),
-    // поэтому полночь между стартом контекста и тестом не сдвигает даты
-    LocalDate seedDay =
-        jdbcTemplate.queryForObject(
-            "SELECT DATEADD('DAY', -20, start_date) FROM room_reservations WHERE id = 7",
-            LocalDate.class);
+    // given
+    LocalDate seedDay = seedDay();
 
     // when
     List<RoomResponse> rooms =
@@ -100,8 +96,11 @@ class DemoSeedIntegrationTest {
   @Test
   @DisplayName("Демо-данные: статистика отеля 2 за 30 дней — 201 загружен, 202–204 простаивают")
   void demoProfile_hotelStatsScenario() {
+    // given
+    LocalDate seedDay = seedDay();
+
     // when
-    HotelStatsResponse stats = statsService.hotelStats(2L, null, null);
+    HotelStatsResponse stats = statsService.hotelStats(2L, seedDay.minusDays(30), seedDay);
 
     // then
     assertThat(stats.rooms())
@@ -121,6 +120,14 @@ class DemoSeedIntegrationTest {
 
     // then
     assertThat(created.id()).isGreaterThanOrEqualTo(100L);
+  }
+
+  // День загрузки сидов восстановлен из них самих (резервация 7 начинается через 20 дней):
+  // полночь между стартом контекста и тестом не сдвигает даты.
+  private LocalDate seedDay() {
+    return jdbcTemplate.queryForObject(
+        "SELECT DATEADD('DAY', -20, start_date) FROM room_reservations WHERE id = 7",
+        LocalDate.class);
   }
 
   private Integer count(String sql) {

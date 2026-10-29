@@ -32,9 +32,7 @@ import ru.mifi.hotelbooking.gateway.support.TestJwtKeys;
  */
 // тайм-аут — как в ApiDocsAggregationTest: первый запрос в свежем контексте идёт по холодному пути
 @AutoConfigureWebTestClient(timeout = "30s")
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "eureka.client.enabled=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class ForwardedHeadersTest {
 

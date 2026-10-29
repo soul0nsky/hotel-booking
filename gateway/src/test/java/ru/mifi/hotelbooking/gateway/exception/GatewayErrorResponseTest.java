@@ -20,9 +20,7 @@ import ru.mifi.hotelbooking.gateway.filter.TraceIdWebFilter;
 import ru.mifi.hotelbooking.gateway.support.TestJwtKeys;
 
 // Boot выключает трассировку в тестах; без неё нечего проверять в X-Trace-Id.
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "eureka.client.enabled=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureObservability(metrics = false)
 @ActiveProfiles("test")
 class GatewayErrorResponseTest {

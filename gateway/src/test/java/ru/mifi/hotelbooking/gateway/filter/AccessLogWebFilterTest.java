@@ -18,9 +18,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import ru.mifi.hotelbooking.gateway.support.TestJwtKeys;
 
 @ExtendWith(OutputCaptureExtension.class)
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "eureka.client.enabled=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class AccessLogWebFilterTest {
 

@@ -20,9 +20,7 @@ import ru.mifi.hotelbooking.gateway.support.TestJwtKeys;
 // уже все запросы класса, а не только первый, и тесты падали «Timeout on blocking read». Причина —
 // нехватка CPU, а не код. Ждём не дольше 30 с — зависание всё равно будет видно.
 @AutoConfigureWebTestClient(timeout = "30s")
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "eureka.client.enabled=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class ApiDocsAggregationTest {
 

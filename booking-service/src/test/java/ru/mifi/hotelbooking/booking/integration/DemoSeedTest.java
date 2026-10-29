@@ -72,10 +72,11 @@ class DemoSeedTest {
   }
 
   @Test
-  @DisplayName("Сиды: 9 броней по таблице демо-данных, даты от сегодняшнего дня")
+  @DisplayName("Сиды: 9 броней по таблице демо-данных, даты от дня запуска")
   void seeds_bookingsMatchContractTable() {
-    // given
-    LocalDate today = LocalDate.now(clock);
+    // given: день запуска восстановлен из сидов (бронь 7 начинается через 20 дней) — полночь между
+    // стартом контекста и тестом не сдвигает даты
+    LocalDate seedDay = bookingRepository.findById(7L).orElseThrow().getStartDate().minusDays(20);
 
     // when
     List<Booking> bookings = bookingRepository.findAll();
@@ -90,7 +91,9 @@ class DemoSeedTest {
     assertThat(cancelled.getStatus()).isEqualTo(BookingStatus.CANCELLED);
     assertThat(cancelled.isHotelReleased()).isTrue();
     Booking past = bookingRepository.findById(1L).orElseThrow();
-    assertThat(past.getStartDate()).isEqualTo(today.minusDays(20));
+    LocalDate today = LocalDate.now(clock);
+    assertThat(seedDay).isBetween(today.minusDays(1), today);
+    assertThat(past.getStartDate()).isEqualTo(seedDay.minusDays(20));
     assertThat(past.getRequestId()).hasToString("00000000-0000-0000-0000-000000000001");
     assertThat(bookings)
         .filteredOn(b -> b.getId() != 8L)

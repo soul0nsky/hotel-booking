@@ -15,9 +15,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import ru.mifi.hotelbooking.gateway.support.TestJwtKeys;
 
 // Сервисов в тесте нет: 503 от lb:// означает «Security пропустила, запрос ушёл на маршрут».
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "eureka.client.enabled=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class SecurityConfigTest {
 

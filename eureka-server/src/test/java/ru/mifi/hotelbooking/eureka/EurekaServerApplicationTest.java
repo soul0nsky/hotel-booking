@@ -1,11 +1,39 @@
 package ru.mifi.hotelbooking.eureka;
 
-import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class EurekaServerApplicationTest {
 
+  @Autowired private TestRestTemplate restTemplate;
+
   @Test
-  void contextLoads() {}
+  @DisplayName(
+      "Реестр поднят и отдаёт список приложений — пустой, пока сервисы не зарегистрировались")
+  void getApps_freshRegistry_returnsEmptyApplications() {
+    // given
+    HttpHeaders headers = new HttpHeaders();
+    headers.setAccept(MediaType.parseMediaTypes(MediaType.APPLICATION_JSON_VALUE));
+
+    // when
+    ResponseEntity<String> response =
+        restTemplate.exchange(
+            "/eureka/apps", HttpMethod.GET, new HttpEntity<>(headers), String.class);
+
+    // then
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getBody()).contains("\"applications\"").doesNotContain("\"instance\"");
+  }
 }

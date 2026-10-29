@@ -1,0 +1,4 @@
+# профиль тестов: без demo (DEBUG маршрутизации) и без Eureka — маршруты проверяются без реестра
+eureka:
+  client:
+    enabled: false
