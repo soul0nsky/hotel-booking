@@ -14,6 +14,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -225,6 +226,25 @@ class SecurityConfigTest {
         .andExpect(jsonPath("$.status").value(403))
         .andExpect(jsonPath("$.error").value("FORBIDDEN"))
         .andExpect(jsonPath("$.path").value(path));
+  }
+
+  @ParameterizedTest(name = "{0} {1}")
+  @CsvSource({
+    "ROLE_SERVICE, /api/undeclared",
+    "ROLE_SERVICE, /api/bookings",
+    "ROLE_ADMIN, /undeclared",
+    "ROLE_USER, /actuator/env"
+  })
+  @DisplayName("Путь без правила закрыт: вне своей зоны роль получает 403, а не 404 контроллера")
+  void get_pathOutsideRoleZone_returns403(String role, String path) throws Exception {
+    // given
+    var token = jwt().authorities(new SimpleGrantedAuthority(role));
+
+    // when
+    ResultActions result = mockMvc.perform(get(path).with(token));
+
+    // then
+    result.andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FORBIDDEN"));
   }
 
   @ParameterizedTest

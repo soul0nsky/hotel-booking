@@ -325,6 +325,39 @@ class SecurityConfigTest {
     one.andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FORBIDDEN"));
   }
 
+  @ParameterizedTest(name = "{0} {1}")
+  @CsvSource({
+    "SERVICE, /api/undeclared",
+    "SERVICE, /api/hotels/1/undeclared",
+    "ADMIN, /undeclared",
+    "USER, /actuator/env"
+  })
+  @DisplayName("Путь без правила закрыт: вне своей зоны роль получает 403, а не 404 контроллера")
+  void get_pathOutsideRoleZone_returns403(String role, String path) throws Exception {
+    // given
+    String token = TestJwtKeys.token(TestJwtKeys.ISSUER, role);
+
+    // when
+    ResultActions result = mockMvc.perform(get(path).header(bearer(), token(token)));
+
+    // then
+    result.andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("FORBIDDEN"));
+  }
+
+  @Test
+  @DisplayName("Путь без правила без токена — 401, а не 403: сначала аутентификация")
+  void get_undeclaredPathWithoutToken_returns401() throws Exception {
+    // given — запрос без заголовка Authorization
+
+    // when
+    ResultActions result = mockMvc.perform(get("/undeclared"));
+
+    // then
+    result
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+  }
+
   @Test
   @DisplayName("За Gateway Location строится от X-Forwarded-*: указывает на адрес Gateway")
   void createHotel_forwardedHeaders_locationPointsToGateway() throws Exception {

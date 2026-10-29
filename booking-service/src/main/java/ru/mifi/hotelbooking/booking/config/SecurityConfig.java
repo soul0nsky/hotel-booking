@@ -49,6 +49,10 @@ public class SecurityConfig {
         .build();
   }
 
+  /**
+   * Зона роли — здесь, точное правило — {@code @PreAuthorize}: путь без аннотации не откроется
+   * чужой роли.
+   */
   private void authorizeRequests(
       AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
           auth) {
@@ -56,8 +60,10 @@ public class SecurityConfig {
     // состояние breaker'ов и ретраев — служебная информация, не для USER
     auth.requestMatchers(EndpointRequest.to("circuitbreakers", "retries"))
         .hasRole("ADMIN")
+        .requestMatchers("/api/**")
+        .hasAnyRole("USER", "ADMIN")
         .anyRequest()
-        .authenticated();
+        .denyAll();
   }
 
   private void publicPaths(

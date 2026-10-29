@@ -14,6 +14,9 @@ USER сможет вызвать их напрямую на порт Hotel и б
 - Feign-клиент к Hotel добавляет `Authorization: Bearer <service-token>` через `RequestInterceptor`
   для INTERNAL-вызовов. Для чтения (`/api/rooms/recommend` при автоподборе) — тот же сервисный токен.
 - Hotel: оба INTERNAL-эндпойнта — `@PreAuthorize("hasRole('SERVICE')")`; USER/ADMIN получают 403.
+- Hotel и Booking: те же зоны продублированы URL-правилами `SecurityFilterChain` (SERVICE — шаги саги и
+  `recommend`, USER/ADMIN — остальной `/api/**`), всё вне зон — `denyAll`. Эндпойнт, добавленный без
+  `@PreAuthorize`, не откроется сервисному токену.
 - Gateway: запросы на `/api/rooms/*/confirm-availability` и `/api/rooms/*/release` отклоняются
   до маршрутизации (404 — путь снаружи не существует); проверено тестами Gateway.
 

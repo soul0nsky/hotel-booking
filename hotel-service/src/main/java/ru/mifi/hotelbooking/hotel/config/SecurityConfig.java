@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -33,6 +34,11 @@ public class SecurityConfig {
     "/actuator/health/**", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"
   };
 
+  // шаги саги Booking (ADR-003)
+  private static final String[] INTERNAL_PATHS = {
+    "/api/rooms/*/confirm-availability", "/api/rooms/*/release"
+  };
+
   @Bean
   public SecurityFilterChain securityFilterChain(
       HttpSecurity http, SecurityErrorHandler securityErrorHandler) throws Exception {
@@ -47,6 +53,10 @@ public class SecurityConfig {
         .build();
   }
 
+  /**
+   * Зона роли — здесь, точное правило — {@code @PreAuthorize}: путь без аннотации не откроется
+   * чужой роли.
+   */
   private void authorizeRequests(
       AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
           auth) {
@@ -56,8 +66,14 @@ public class SecurityConfig {
         .permitAll()
         .requestMatchers(PUBLIC_PATHS)
         .permitAll()
+        .requestMatchers(HttpMethod.POST, INTERNAL_PATHS)
+        .hasRole("SERVICE")
+        .requestMatchers(HttpMethod.GET, "/api/rooms/recommend")
+        .hasAnyRole("USER", "ADMIN", "SERVICE")
+        .requestMatchers("/api/**")
+        .hasAnyRole("USER", "ADMIN")
         .anyRequest()
-        .authenticated();
+        .denyAll();
   }
 
   private void resourceServer(
