@@ -15,10 +15,10 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import ru.mifi.hotelbooking.gateway.support.TestJwtKeys;
 
 // Первый запрос в свежем контексте идёт по холодному пути (загрузка классов и JIT Security/JWT,
-// трассировки, клиента reactor-netty): ~1 с на 4 ядрах, ~2 с на одном, остальные ≤ 0,2 с. В
-// полном verify под нагрузкой (соседние сборки на машине) он не укладывался в 5 с WebTestClient по
-// умолчанию, и тесты падали «Timeout on blocking read». Ждём не дольше 30 с — зависание всё
-// равно будет видно.
+// трассировки, клиента reactor-netty): ~1 с на 4 ядрах, ~2 с на одном, остальные ≤ 0,2 с. Под
+// нагрузкой (параллельные сборки на той же машине) в 5 с WebTestClient по умолчанию не укладывались
+// уже все запросы класса, а не только первый, и тесты падали «Timeout on blocking read». Причина —
+// нехватка CPU, а не код. Ждём не дольше 30 с — зависание всё равно будет видно.
 @AutoConfigureWebTestClient(timeout = "30s")
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,

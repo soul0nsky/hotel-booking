@@ -56,8 +56,11 @@ public class AuthServiceImpl implements AuthService {
   }
 
   /**
-   * Без {@code @Transactional}: у {@code findByUsername} своя короткая транзакция, а BCrypt (~0,1
-   * с) не должен держать соединение пула.
+   * Без {@code @Transactional}: BCrypt (~0,1 с) не должен держать соединение пула. Сам {@code
+   * findByUsername} тоже выполняется без транзакции — {@code readOnly} у {@code
+   * SimpleJpaRepository} распространяется только на унаследованные CRUD-методы, query-методы Spring
+   * Data его не наследуют; при {@code open-in-view: false} соединение берётся на время запроса и
+   * сразу возвращается в пул, так что проверка пароля его не держит.
    */
   @Override
   public AuthResponse login(LoginRequest request) {

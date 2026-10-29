@@ -43,6 +43,12 @@ management:
   tracing:
     sampling:
       probability: 1.0
+  # security.md «Открытые пути»: /actuator/health/** и /actuator/info; по умолчанию открыт только
+  # health, и /actuator/info отвечал бы 404
+  endpoints:
+    web:
+      exposure:
+        include: health,info
 
 # ADR-008: имя сервиса и traceId/spanId — в шаблоне уровня; свои блоки Boot (имя приложения и
 # correlationId) отключены, чтобы они не дублировались в строке.
