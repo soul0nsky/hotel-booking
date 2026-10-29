@@ -9,6 +9,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import ru.mifi.hotelbooking.hotel.security.SecurityErrorHandler;
 
 /**
  * Безопасность web-слоя в тестах: роли проверяет {@code @PreAuthorize}, пользователя подставляет
@@ -18,17 +19,22 @@ import org.springframework.security.web.SecurityFilterChain;
  */
 @TestConfiguration
 @EnableMethodSecurity
-@Import(FixedClockTestConfig.class)
+@Import({FixedClockTestConfig.class, SecurityErrorHandler.class})
 public class WebMvcSecurityTestConfig {
 
   public static final Instant NOW = FixedClockTestConfig.NOW;
 
   @Bean
-  SecurityFilterChain testSecurityFilterChain(HttpSecurity http) throws Exception {
+  SecurityFilterChain testSecurityFilterChain(
+      HttpSecurity http, SecurityErrorHandler securityErrorHandler) throws Exception {
     return http.csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+        .exceptionHandling(
+            ex ->
+                ex.authenticationEntryPoint(securityErrorHandler)
+                    .accessDeniedHandler(securityErrorHandler))
         .build();
   }
 }

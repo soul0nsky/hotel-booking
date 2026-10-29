@@ -55,17 +55,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         .body(error);
   }
 
-  // @PreAuthorize бросает исключение из контроллера: без своего обработчика его поймал бы
-  // обработчик Exception и USER получил бы 500 вместо 403
-  @ExceptionHandler(AccessDeniedException.class)
-  public ResponseEntity<ErrorDto> handleAccessDenied(
-      AccessDeniedException ex, HttpServletRequest request) {
-    return build(ErrorCode.FORBIDDEN, "Access denied", request, null);
-  }
-
-  // 401 формирует AuthenticationEntryPoint цепочки безопасности: отдаём исключение обратно ей
-  @ExceptionHandler(AuthenticationException.class)
-  public void rethrowAuthentication(AuthenticationException ex) {
+  // отказ @PreAuthorize и ошибки аутентификации — обратно цепочке безопасности: 401 и 403 формирует
+  // SecurityErrorHandler, иначе их поймал бы обработчик Exception и ответил 500
+  @ExceptionHandler({AccessDeniedException.class, AuthenticationException.class})
+  public void rethrowSecurity(RuntimeException ex) {
     throw ex;
   }
 

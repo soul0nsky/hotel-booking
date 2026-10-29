@@ -12,10 +12,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.Nullable;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -66,22 +63,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   }
 
   /**
-   * {@code @PreAuthorize} отказал аутентифицированному пользователю → 403. Аноним уходит дальше в
-   * {@code ExceptionTranslationFilter}: ему положен 401 от entry point, а не 403.
+   * Отказ {@code @PreAuthorize} и ошибки аутентификации отдаём обратно цепочке безопасности: 401 и
+   * 403 формирует {@code SecurityErrorHandler} (аноним получит 401), иначе их поймал бы обработчик
+   * {@code Exception} и ответил 500.
    */
-  @ExceptionHandler(AccessDeniedException.class)
-  public ResponseEntity<ErrorDto> handleAccessDenied(
-      AccessDeniedException ex, HttpServletRequest request) {
-    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-    if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
-      throw ex;
-    }
-    return respond(ErrorCode.FORBIDDEN, "Access denied", request.getRequestURI(), null);
-  }
-
-  /** 401 формирует {@code AuthenticationEntryPoint}: пробрасываем, чтобы не попасть в 500. */
-  @ExceptionHandler(AuthenticationException.class)
-  public void handleAuthentication(AuthenticationException ex) {
+  @ExceptionHandler({AccessDeniedException.class, AuthenticationException.class})
+  public void rethrowSecurity(RuntimeException ex) {
     throw ex;
   }
 

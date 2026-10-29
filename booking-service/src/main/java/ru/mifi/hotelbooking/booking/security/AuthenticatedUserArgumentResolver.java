@@ -34,8 +34,7 @@ public class AuthenticatedUserArgumentResolver implements HandlerMethodArgumentR
     if (authentication == null || !(authentication.getPrincipal() instanceof Jwt jwt)) {
       throw new AuthenticationCredentialsNotFoundException("No user token");
     }
-    // Аргументы резолвятся до @PreAuthorize, поэтому сервисный токен (валиден, но без uid) должен
-    // получить здесь тот же 403, что дала бы проверка роли, а не 401 или 500.
+    // токен без uid выпущен не пользователю (сервисный): 403, как при нехватке роли
     if (!(jwt.getClaim(UID_CLAIM) instanceof Number uid)) {
       throw new AccessDeniedException("Token does not belong to a user");
     }

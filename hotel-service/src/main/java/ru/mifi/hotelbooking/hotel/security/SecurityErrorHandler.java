@@ -6,11 +6,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
-import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
@@ -20,17 +19,11 @@ import ru.mifi.hotelbooking.hotel.exception.ErrorDtos;
 
 /**
  * 401 и 403, возникшие в фильтрах безопасности, — до контроллера, где {@code
- * GlobalExceptionHandler} их не видит. Заголовок {@code WWW-Authenticate: Bearer} ставят
- * стандартные обработчики Resource Server, тело — {@link ErrorDto} (README §Эндпойнты).
+ * GlobalExceptionHandler} их не видит; тело — {@link ErrorDto} (README §Эндпойнты).
  */
 @Component
 @RequiredArgsConstructor
 public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDeniedHandler {
-
-  private final BearerTokenAuthenticationEntryPoint bearerEntryPoint =
-      new BearerTokenAuthenticationEntryPoint();
-  private final BearerTokenAccessDeniedHandler bearerAccessDenied =
-      new BearerTokenAccessDeniedHandler();
 
   private final ObjectMapper objectMapper;
   private final Clock clock;
@@ -39,7 +32,8 @@ public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDen
   public void commence(
       HttpServletRequest request, HttpServletResponse response, AuthenticationException ex)
       throws IOException {
-    bearerEntryPoint.commence(request, response, ex);
+    // причину отказа клиенту не сообщаем: стандартный обработчик выдал бы её в error_description
+    response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
     write(response, request, ErrorCode.UNAUTHORIZED, "Authentication required");
   }
 
@@ -47,7 +41,6 @@ public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDen
   public void handle(
       HttpServletRequest request, HttpServletResponse response, AccessDeniedException ex)
       throws IOException {
-    bearerAccessDenied.handle(request, response, ex);
     write(response, request, ErrorCode.FORBIDDEN, "Access denied");
   }
 

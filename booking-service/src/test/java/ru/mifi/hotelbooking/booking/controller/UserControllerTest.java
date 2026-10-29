@@ -41,9 +41,10 @@ import ru.mifi.hotelbooking.booking.exception.NotFoundException;
 import ru.mifi.hotelbooking.booking.service.UserService;
 import ru.mifi.hotelbooking.booking.support.TestJwt;
 import ru.mifi.hotelbooking.booking.support.TestSecurityConfig;
+import ru.mifi.hotelbooking.booking.support.WebMvcSecurityTestConfig;
 
 @WebMvcTest(UserController.class)
-@Import(TestSecurityConfig.class)
+@Import(WebMvcSecurityTestConfig.class)
 @ActiveProfiles("test")
 class UserControllerTest {
 

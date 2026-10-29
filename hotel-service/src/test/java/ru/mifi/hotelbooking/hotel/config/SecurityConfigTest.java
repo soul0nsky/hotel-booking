@@ -88,7 +88,8 @@ class SecurityConfigTest {
   }
 
   @Test
-  @DisplayName("Токен с изменённым символом подписи отклоняется с 401")
+  @DisplayName(
+      "Токен с изменённым символом подписи — 401, причина отказа в WWW-Authenticate не раскрыта")
   void getHotels_tamperedSignature_returns401() throws Exception {
     // given
     String token = TestJwtKeys.withTamperedSignature(TestJwtKeys.token(TestJwtKeys.ISSUER, "USER"));
@@ -97,7 +98,9 @@ class SecurityConfigTest {
     ResultActions result = mockMvc.perform(get("/api/hotels").header(bearer(), token(token)));
 
     // then
-    result.andExpect(status().isUnauthorized());
+    result
+        .andExpect(status().isUnauthorized())
+        .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
   }
 
   @Test

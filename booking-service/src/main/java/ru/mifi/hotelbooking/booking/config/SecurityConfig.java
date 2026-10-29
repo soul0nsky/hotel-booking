@@ -49,10 +49,8 @@ public class SecurityConfig {
         .build();
   }
 
-  /**
-   * Зона роли — здесь, точное правило — {@code @PreAuthorize}: путь без аннотации не откроется
-   * чужой роли.
-   */
+  // URL-правило пускает роль только в её зону путей, а @PreAuthorize уточняет метод;
+  // всё вне зон закрыто
   private void authorizeRequests(
       AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
           auth) {

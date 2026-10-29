@@ -48,9 +48,10 @@ import ru.mifi.hotelbooking.booking.service.BookingService;
 import ru.mifi.hotelbooking.booking.service.RoomRecommendationService;
 import ru.mifi.hotelbooking.booking.support.TestJwt;
 import ru.mifi.hotelbooking.booking.support.TestSecurityConfig;
+import ru.mifi.hotelbooking.booking.support.WebMvcSecurityTestConfig;
 
 @WebMvcTest(BookingController.class)
-@Import(TestSecurityConfig.class)
+@Import(WebMvcSecurityTestConfig.class)
 @ActiveProfiles("test")
 class BookingControllerTest {
 
