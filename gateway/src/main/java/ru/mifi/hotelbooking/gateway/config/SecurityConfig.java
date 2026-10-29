@@ -23,7 +23,7 @@ import ru.mifi.hotelbooking.gateway.exception.ErrorDtoAuthenticationEntryPoint;
 @EnableWebFluxSecurity
 public class SecurityConfig {
 
-  /** security.md §«Открытые пути» для Gateway: health, документация и агрегатор спецификаций. */
+  /** Пути без токена (README, §Служебные пути): health, документация и агрегатор спецификаций. */
   private static final String[] PUBLIC_PATHS = {
     "/actuator/health/**",
     "/actuator/info",

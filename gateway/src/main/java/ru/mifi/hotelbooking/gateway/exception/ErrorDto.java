@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.List;
 
-/** Единый формат ошибки (контракт errors.md); у каждого модуля своя копия (ADR-006). */
+/** Единый формат ошибки (описан в README, §Эндпойнты); у каждого модуля своя копия (ADR-006). */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ErrorDto(
     Instant timestamp,

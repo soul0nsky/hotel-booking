@@ -24,6 +24,6 @@ public class FirewallRejectedHandler implements ServerExchangeRejectedHandler {
   @Override
   public Mono<Void> handle(ServerWebExchange exchange, ServerExchangeRejectedException rejected) {
     return errorResponseWriter.write(
-        exchange, HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Request was rejected");
+        exchange, HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "Request was rejected");
   }
 }

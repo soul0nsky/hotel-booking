@@ -39,7 +39,8 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
       exchange.getResponse().getHeaders().addAll(statusException.getHeaders());
     }
     logError(exchange, status, exception);
-    return errorResponseWriter.write(exchange, status, errorCode(status), message(status));
+    return errorResponseWriter.write(
+        exchange, status, ErrorCode.forStatus(status), message(status));
   }
 
   // ConnectException — инстанс в реестре есть, но не принимает соединения: для клиента это то же
@@ -53,20 +54,6 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
       return HttpStatus.SERVICE_UNAVAILABLE;
     }
     return HttpStatus.INTERNAL_SERVER_ERROR;
-  }
-
-  // Контракт не знает кодов для прочих статусов: 4xx остаётся ошибкой клиента, 5xx — внутренней.
-  private static String errorCode(HttpStatus status) {
-    return switch (status) {
-      case BAD_REQUEST -> "BAD_REQUEST";
-      case UNAUTHORIZED -> "UNAUTHORIZED";
-      case FORBIDDEN -> "FORBIDDEN";
-      case NOT_FOUND -> "NOT_FOUND";
-      case METHOD_NOT_ALLOWED -> "METHOD_NOT_ALLOWED";
-      case UNSUPPORTED_MEDIA_TYPE -> "UNSUPPORTED_MEDIA_TYPE";
-      case SERVICE_UNAVAILABLE -> "SERVICE_UNAVAILABLE";
-      default -> status.is4xxClientError() ? "BAD_REQUEST" : "INTERNAL_ERROR";
-    };
   }
 
   private static String message(HttpStatus status) {

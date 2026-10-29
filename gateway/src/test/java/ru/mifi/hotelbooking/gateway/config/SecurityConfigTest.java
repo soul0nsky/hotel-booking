@@ -97,7 +97,7 @@ class SecurityConfigTest {
     response.expectStatus().isEqualTo(503);
   }
 
-  // security.md «Открытые пути»: оба пути должны не только пропускаться Security, но и отвечать
+  // оба пути должны не только пропускаться Security, но и отвечать
   @ParameterizedTest
   @ValueSource(strings = {"/actuator/health", "/actuator/info"})
   @DisplayName("Открытые пути actuator отвечают без токена — 200")

@@ -29,6 +29,7 @@ public class ErrorDtoAuthenticationEntryPoint implements ServerAuthenticationEnt
         exception instanceof OAuth2AuthenticationException
             ? "Invalid or expired token"
             : "Authentication required";
-    return errorResponseWriter.write(exchange, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", message);
+    return errorResponseWriter.write(
+        exchange, HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, message);
   }
 }

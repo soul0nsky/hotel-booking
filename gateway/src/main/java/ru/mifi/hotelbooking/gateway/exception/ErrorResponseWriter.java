@@ -26,12 +26,12 @@ public class ErrorResponseWriter {
   }
 
   public Mono<Void> write(
-      ServerWebExchange exchange, HttpStatus status, String error, String message) {
+      ServerWebExchange exchange, HttpStatus status, ErrorCode code, String message) {
     ErrorDto body =
         new ErrorDto(
             Instant.now(),
             status.value(),
-            error,
+            code.name(),
             message,
             exchange.getRequest().getPath().value(),
             exchange.getAttribute(TraceIdWebFilter.TRACE_ID_ATTRIBUTE),

@@ -19,6 +19,7 @@ public class ErrorDtoAccessDeniedHandler implements ServerAccessDeniedHandler {
 
   @Override
   public Mono<Void> handle(ServerWebExchange exchange, AccessDeniedException denied) {
-    return errorResponseWriter.write(exchange, HttpStatus.FORBIDDEN, "FORBIDDEN", "Access denied");
+    return errorResponseWriter.write(
+        exchange, HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN, "Access denied");
   }
 }
