@@ -101,8 +101,8 @@ public class RoomServiceImpl implements RoomService {
   @Override
   @Transactional
   public RoomResponse update(Long id, RoomPatchRequest request) {
-    // та же блокировка, что у confirm и release: строка пишется целиком, и прочитанный без неё
-    // times_booked затёр бы параллельный +1
+    // та же блокировка, что у confirm: PATCH пишет строку целиком и без неё затёр бы +1 к
+    // times_booked
     Room room = roomRepository.findLockedById(id).orElseThrow(() -> NotFoundException.room(id));
     Long hotelId = room.getHotel().getId();
     if (request.number() != null
