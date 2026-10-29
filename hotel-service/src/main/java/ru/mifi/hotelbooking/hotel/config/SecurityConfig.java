@@ -9,6 +9,8 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
+import org.springframework.security.config.annotation.web.configurers.oauth2.server.resource.OAuth2ResourceServerConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -36,26 +38,35 @@ public class SecurityConfig {
       HttpSecurity http, SecurityErrorHandler securityErrorHandler) throws Exception {
     return http.csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .authorizeHttpRequests(
-            auth ->
-                auth
-                    // Иначе ответ 400/403 при error-dispatch на /error превращается в 401.
-                    .dispatcherTypeMatchers(DispatcherType.ERROR)
-                    .permitAll()
-                    .requestMatchers(PUBLIC_PATHS)
-                    .permitAll()
-                    .anyRequest()
-                    .authenticated())
-        .oauth2ResourceServer(
-            rs ->
-                rs.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
-                    .authenticationEntryPoint(securityErrorHandler)
-                    .accessDeniedHandler(securityErrorHandler))
+        .authorizeHttpRequests(this::authorizeRequests)
+        .oauth2ResourceServer(rs -> resourceServer(rs, securityErrorHandler))
         .exceptionHandling(
             ex ->
                 ex.authenticationEntryPoint(securityErrorHandler)
                     .accessDeniedHandler(securityErrorHandler))
         .build();
+  }
+
+  private void authorizeRequests(
+      AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
+          auth) {
+    auth
+        // Иначе ответ 400/403 при error-dispatch на /error превращается в 401.
+        .dispatcherTypeMatchers(DispatcherType.ERROR)
+        .permitAll()
+        .requestMatchers(PUBLIC_PATHS)
+        .permitAll()
+        .anyRequest()
+        .authenticated();
+  }
+
+  private void resourceServer(
+      OAuth2ResourceServerConfigurer<HttpSecurity> resourceServer,
+      SecurityErrorHandler securityErrorHandler) {
+    resourceServer
+        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
+        .authenticationEntryPoint(securityErrorHandler)
+        .accessDeniedHandler(securityErrorHandler);
   }
 
   /**

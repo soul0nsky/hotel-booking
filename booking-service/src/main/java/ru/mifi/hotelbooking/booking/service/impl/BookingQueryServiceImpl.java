@@ -1,6 +1,5 @@
 package ru.mifi.hotelbooking.booking.service.impl;
 
-import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -41,10 +40,8 @@ public class BookingQueryServiceImpl implements BookingQueryService {
   @Override
   @Transactional(readOnly = true)
   public BookingResponse findById(Long id, AuthenticatedUser currentUser) {
-    Optional<Booking> booking =
-        currentUser.admin()
-            ? bookingRepository.findById(id)
-            : bookingRepository.findByIdAndUserId(id, currentUser.id());
-    return booking.map(bookingMapper::toResponse).orElseThrow(() -> NotFoundException.booking(id));
+    return BookingVisibility.find(bookingRepository, id, currentUser)
+        .map(bookingMapper::toResponse)
+        .orElseThrow(() -> NotFoundException.booking(id));
   }
 }

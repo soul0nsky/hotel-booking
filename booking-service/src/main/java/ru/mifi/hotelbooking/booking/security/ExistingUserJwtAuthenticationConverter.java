@@ -1,5 +1,6 @@
 package ru.mifi.hotelbooking.booking.security;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -14,15 +15,12 @@ import ru.mifi.hotelbooking.booking.repository.UserRepository;
  * вызывается при аутентификации каждого запроса с токеном, поэтому проверка одна на все эндпойнты,
  * а не только на те, что берут текущего пользователя аргументом.
  */
+@RequiredArgsConstructor
 public class ExistingUserJwtAuthenticationConverter
     implements Converter<Jwt, AbstractAuthenticationToken> {
 
   private final JwtAuthenticationConverter delegate = rolesConverter();
   private final UserRepository userRepository;
-
-  public ExistingUserJwtAuthenticationConverter(UserRepository userRepository) {
-    this.userRepository = userRepository;
-  }
 
   /**
    * Сервисный токен (ADR-003) без {@code uid} проверку не проходит намеренно: пользователя у него

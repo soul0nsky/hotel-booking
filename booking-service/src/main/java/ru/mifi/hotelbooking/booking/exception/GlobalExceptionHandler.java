@@ -8,9 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.Nullable;
 import org.springframework.security.access.AccessDeniedException;
@@ -133,9 +131,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       HttpHeaders headers,
       HttpStatusCode statusCode,
       WebRequest request) {
-    ErrorCode code = codeFor(statusCode);
+    ErrorCode code = MvcErrors.codeFor(ex, statusCode);
     String message =
-        code == ErrorCode.INTERNAL_ERROR ? ErrorDtos.UNEXPECTED : messageFor(body, statusCode);
+        code == ErrorCode.INTERNAL_ERROR ? ErrorDtos.UNEXPECTED : MvcErrors.messageFor(ex, code);
     if (code == ErrorCode.INTERNAL_ERROR) {
       log.error("Unexpected MVC error on {}", pathOf(request), ex);
     }
@@ -154,23 +152,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       ErrorCode code, String message, String path, List<FieldErrorDto> fieldErrors) {
     return ResponseEntity.status(code.status())
         .body(ErrorDtos.of(clock, code, message, path, fieldErrors));
-  }
-
-  private static ErrorCode codeFor(HttpStatusCode statusCode) {
-    return switch (statusCode.value()) {
-      case 404 -> ErrorCode.NOT_FOUND;
-      case 405 -> ErrorCode.METHOD_NOT_ALLOWED;
-      case 415 -> ErrorCode.UNSUPPORTED_MEDIA_TYPE;
-      default -> statusCode.is4xxClientError() ? ErrorCode.BAD_REQUEST : ErrorCode.INTERNAL_ERROR;
-    };
-  }
-
-  private static String messageFor(@Nullable Object body, HttpStatusCode statusCode) {
-    if (body instanceof ProblemDetail problem && problem.getDetail() != null) {
-      return problem.getDetail();
-    }
-    HttpStatus status = HttpStatus.resolve(statusCode.value());
-    return status != null ? status.getReasonPhrase() : "Request failed";
   }
 
   private static FieldErrorDto toFieldError(ObjectError error) {

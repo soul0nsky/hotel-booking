@@ -2,6 +2,7 @@ package ru.mifi.hotelbooking.gateway.exception;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
 import java.time.Instant;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpStatus;
@@ -20,16 +21,18 @@ import ru.mifi.hotelbooking.gateway.filter.TraceIdWebFilter;
 public class ErrorResponseWriter {
 
   private final ObjectMapper objectMapper;
+  private final Clock clock;
 
-  public ErrorResponseWriter(ObjectMapper objectMapper) {
+  public ErrorResponseWriter(ObjectMapper objectMapper, Clock clock) {
     this.objectMapper = objectMapper;
+    this.clock = clock;
   }
 
   public Mono<Void> write(
       ServerWebExchange exchange, HttpStatus status, ErrorCode code, String message) {
     ErrorDto body =
         new ErrorDto(
-            Instant.now(),
+            Instant.now(clock),
             status.value(),
             code.name(),
             message,

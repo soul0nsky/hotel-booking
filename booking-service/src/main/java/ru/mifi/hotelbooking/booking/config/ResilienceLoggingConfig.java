@@ -23,24 +23,7 @@ public class ResilienceLoggingConfig {
     return new RegistryEventConsumer<>() {
       @Override
       public void onEntryAddedEvent(EntryAddedEvent<Retry> event) {
-        Retry retry = event.getAddedEntry();
-        retry
-            .getEventPublisher()
-            .onRetry(
-                e ->
-                    log.warn(
-                        "retry {}: attempt {} failed ({}), next in {} ms",
-                        e.getName(),
-                        e.getNumberOfRetryAttempts(),
-                        e.getLastThrowable().toString(),
-                        e.getWaitInterval().toMillis()))
-            .onError(
-                e ->
-                    log.error(
-                        "retry {}: gave up after {} attempts: {}",
-                        e.getName(),
-                        e.getNumberOfRetryAttempts(),
-                        e.getLastThrowable().toString()));
+        logRetryEvents(event.getAddedEntry());
       }
 
       @Override
@@ -49,6 +32,26 @@ public class ResilienceLoggingConfig {
       @Override
       public void onEntryReplacedEvent(EntryReplacedEvent<Retry> event) {}
     };
+  }
+
+  private static void logRetryEvents(Retry retry) {
+    retry
+        .getEventPublisher()
+        .onRetry(
+            e ->
+                log.warn(
+                    "retry {}: attempt {} failed ({}), next in {} ms",
+                    e.getName(),
+                    e.getNumberOfRetryAttempts(),
+                    e.getLastThrowable().toString(),
+                    e.getWaitInterval().toMillis()))
+        .onError(
+            e ->
+                log.error(
+                    "retry {}: gave up after {} attempts: {}",
+                    e.getName(),
+                    e.getNumberOfRetryAttempts(),
+                    e.getLastThrowable().toString()));
   }
 
   @Bean

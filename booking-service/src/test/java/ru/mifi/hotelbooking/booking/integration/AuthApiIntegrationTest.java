@@ -56,7 +56,7 @@ class AuthApiIntegrationTest {
   }
 
   @Test
-  @DisplayName("Регистрация — 201, пользователь USER с BCrypt-хэшем, claims токена по security.md")
+  @DisplayName("Регистрация — 201, пользователь USER с BCrypt-хэшем, ожидаемые claims токена")
   void register_valid_returns201AndTokenWithDbClaims() throws Exception {
     // given
     String body = credentials("alice", "secret123");

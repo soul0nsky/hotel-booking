@@ -17,7 +17,7 @@ CREATE TABLE bookings (
     end_date        DATE NOT NULL,
     status          VARCHAR(10) NOT NULL,
     created_at      TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    request_id      UUID NOT NULL,                              -- сверх ТЗ: идемпотентность (:104)
+    request_id      UUID NOT NULL,                              -- сверх ТЗ: идемпотентность
     hotel_released  BOOLEAN DEFAULT FALSE NOT NULL,             -- сверх ТЗ: Hotel подтвердил снятие блокировки
     updated_at      TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,  -- сверх ТЗ: reaper
     CONSTRAINT fk_bookings_user FOREIGN KEY (user_id) REFERENCES users (id),

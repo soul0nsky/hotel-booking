@@ -72,7 +72,7 @@ class DemoSeedTest {
   }
 
   @Test
-  @DisplayName("Сиды: 9 броней по таблице seeds.md, даты от сегодняшнего дня")
+  @DisplayName("Сиды: 9 броней по таблице демо-данных, даты от сегодняшнего дня")
   void seeds_bookingsMatchContractTable() {
     // given
     LocalDate today = LocalDate.now(clock);

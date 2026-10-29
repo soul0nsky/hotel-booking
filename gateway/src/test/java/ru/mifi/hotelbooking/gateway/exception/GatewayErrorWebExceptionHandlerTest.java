@@ -6,6 +6,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.net.ConnectException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -17,7 +20,10 @@ import ru.mifi.hotelbooking.gateway.filter.TraceIdWebFilter;
 class GatewayErrorWebExceptionHandlerTest {
 
   private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
-  private final ErrorResponseWriter writer = new ErrorResponseWriter(objectMapper);
+  private static final Instant NOW = Instant.parse("2026-11-01T09:00:00Z");
+
+  private final ErrorResponseWriter writer =
+      new ErrorResponseWriter(objectMapper, Clock.fixed(NOW, ZoneOffset.UTC));
   private final GatewayErrorWebExceptionHandler handler =
       new GatewayErrorWebExceptionHandler(writer);
 
@@ -37,6 +43,20 @@ class GatewayErrorWebExceptionHandlerTest {
     assertThat(body.get("error").asText()).isEqualTo("INTERNAL_ERROR");
     assertThat(body.get("message").asText()).isEqualTo("Unexpected error");
     assertThat(body.get("traceId").asText()).isEqualTo("abc123");
+  }
+
+  @Test
+  @DisplayName("Время в ErrorDto берётся из Clock")
+  void handle_anyException_timestampComesFromClock() throws Exception {
+    // given
+    MockServerWebExchange exchange = exchange("/api/hotels");
+
+    // when
+    handler.handle(exchange, new IllegalStateException()).block();
+
+    // then
+    ErrorDto body = objectMapper.treeToValue(body(exchange), ErrorDto.class);
+    assertThat(body.timestamp()).isEqualTo(NOW);
   }
 
   @Test

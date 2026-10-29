@@ -81,21 +81,24 @@ class DemoSeedIntegrationTest {
   @Test
   @DisplayName("Демо-данные: рекомендации отеля 1 на +20..+22 — 103, 102, 101; 104 исключён")
   void demoProfile_recommendScenario() {
-    // given
-    LocalDate today = LocalDate.now();
+    // given: день загрузки сидов восстановлен из них самих (резервация 7 начинается через 20 дней),
+    // поэтому полночь между стартом контекста и тестом не сдвигает даты
+    LocalDate seedDay =
+        jdbcTemplate.queryForObject(
+            "SELECT DATEADD('DAY', -20, start_date) FROM room_reservations WHERE id = 7",
+            LocalDate.class);
 
     // when
     List<RoomResponse> rooms =
         roomService.recommend(
-            new RoomSearchCriteria(1L, null, true, today.plusDays(20), today.plusDays(22)), 10);
+            new RoomSearchCriteria(1L, null, true, seedDay.plusDays(20), seedDay.plusDays(22)), 10);
 
     // then
     assertThat(rooms).extracting(RoomResponse::number).containsExactly("103", "102", "101");
   }
 
   @Test
-  @DisplayName(
-      "Демо-данные: статистика отеля 2 за 30 дней — 201 загружен, 202–204 простаивают")
+  @DisplayName("Демо-данные: статистика отеля 2 за 30 дней — 201 загружен, 202–204 простаивают")
   void demoProfile_hotelStatsScenario() {
     // when
     HotelStatsResponse stats = statsService.hotelStats(2L, null, null);

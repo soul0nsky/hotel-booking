@@ -258,6 +258,40 @@ class BookingControllerTest {
   }
 
   @Test
+  @DisplayName("POST с нечитаемым JSON — 400 BAD_REQUEST с безопасным текстом, без деталей парсера")
+  void createBooking_malformedJson_returns400WithSafeMessage() throws Exception {
+    // given
+    var request = postBooking("{\"roomId\": ");
+
+    // when
+    var result = mockMvc.perform(request);
+
+    // then
+    result
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("BAD_REQUEST"))
+        .andExpect(jsonPath("$.message").value("Malformed request body"));
+    verifyNoInteractions(bookingService);
+  }
+
+  @Test
+  @DisplayName("GET /bookings/{id} с нечисловым id — 400 BAD_REQUEST с именем параметра")
+  void getBooking_nonNumericId_returns400WithParameterName() throws Exception {
+    // given
+    var request = get("/api/bookings/abc").with(TestJwt.user(2));
+
+    // when
+    var result = mockMvc.perform(request);
+
+    // then
+    result
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("BAD_REQUEST"))
+        .andExpect(jsonPath("$.message").value("Invalid value for parameter id"));
+    verifyNoInteractions(bookingQueryService);
+  }
+
+  @Test
   @DisplayName("POST: endDate <= startDate — 400 VALIDATION_FAILED с полем endDate")
   void createBooking_endDateNotAfterStartDate_returns400() throws Exception {
     // given

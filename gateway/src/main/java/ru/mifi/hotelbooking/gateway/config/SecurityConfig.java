@@ -43,27 +43,36 @@ public class SecurityConfig {
         .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
         .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
         .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
-        .authorizeExchange(
-            exchange ->
-                exchange
-                    .pathMatchers(HttpMethod.POST, "/api/auth/**")
-                    .permitAll()
-                    .pathMatchers(PUBLIC_PATHS)
-                    .permitAll()
-                    .anyExchange()
-                    .authenticated())
+        .authorizeExchange(this::authorizeExchanges)
         .exceptionHandling(
             exceptions ->
                 exceptions
                     .authenticationEntryPoint(authenticationEntryPoint)
                     .accessDeniedHandler(accessDeniedHandler))
-        // У Resource Server свой entry point для битого токена — без этого 401 придёт без тела.
         .oauth2ResourceServer(
-            rs ->
-                rs.jwt(jwt -> {})
-                    .authenticationEntryPoint(authenticationEntryPoint)
-                    .accessDeniedHandler(accessDeniedHandler))
+            rs -> resourceServer(rs, authenticationEntryPoint, accessDeniedHandler))
         .build();
+  }
+
+  private void authorizeExchanges(ServerHttpSecurity.AuthorizeExchangeSpec exchange) {
+    exchange
+        .pathMatchers(HttpMethod.POST, "/api/auth/**")
+        .permitAll()
+        .pathMatchers(PUBLIC_PATHS)
+        .permitAll()
+        .anyExchange()
+        .authenticated();
+  }
+
+  // У Resource Server свой entry point для битого токена — без этого 401 придёт без тела.
+  private void resourceServer(
+      ServerHttpSecurity.OAuth2ResourceServerSpec resourceServer,
+      ErrorDtoAuthenticationEntryPoint authenticationEntryPoint,
+      ErrorDtoAccessDeniedHandler accessDeniedHandler) {
+    resourceServer
+        .jwt(jwt -> {})
+        .authenticationEntryPoint(authenticationEntryPoint)
+        .accessDeniedHandler(accessDeniedHandler);
   }
 
   /**

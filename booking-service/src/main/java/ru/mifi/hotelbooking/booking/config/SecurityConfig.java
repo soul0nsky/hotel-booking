@@ -11,6 +11,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
+import org.springframework.security.config.annotation.web.configurers.oauth2.server.resource.OAuth2ResourceServerConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -40,37 +42,53 @@ public class SecurityConfig {
       throws Exception {
     return http.csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .authorizeHttpRequests(
-            auth ->
-                auth
-                    // Иначе ответ 400/403 при error-dispatch на /error превращается в 401.
-                    .dispatcherTypeMatchers(DispatcherType.ERROR)
-                    .permitAll()
-                    .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login")
-                    .permitAll()
-                    .requestMatchers(
-                        "/actuator/health/**",
-                        "/actuator/info",
-                        "/v3/api-docs/**",
-                        "/swagger-ui/**",
-                        "/swagger-ui.html")
-                    .permitAll()
-                    // состояние breaker'ов и ретраев — служебная информация, не для USER
-                    .requestMatchers(EndpointRequest.to("circuitbreakers", "retries"))
-                    .hasRole("ADMIN")
-                    .anyRequest()
-                    .authenticated())
+        .authorizeHttpRequests(this::authorizeRequests)
         .exceptionHandling(
             e -> e.authenticationEntryPoint(errorHandler).accessDeniedHandler(errorHandler))
-        .oauth2ResourceServer(
-            rs ->
-                rs.jwt(
-                        jwt ->
-                            jwt.jwtAuthenticationConverter(
-                                new ExistingUserJwtAuthenticationConverter(userRepository)))
-                    .authenticationEntryPoint(errorHandler)
-                    .accessDeniedHandler(errorHandler))
+        .oauth2ResourceServer(rs -> resourceServer(rs, errorHandler, userRepository))
         .build();
+  }
+
+  private void authorizeRequests(
+      AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
+          auth) {
+    publicPaths(auth);
+    // состояние breaker'ов и ретраев — служебная информация, не для USER
+    auth.requestMatchers(EndpointRequest.to("circuitbreakers", "retries"))
+        .hasRole("ADMIN")
+        .anyRequest()
+        .authenticated();
+  }
+
+  private void publicPaths(
+      AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
+          auth) {
+    auth
+        // Иначе ответ 400/403 при error-dispatch на /error превращается в 401.
+        .dispatcherTypeMatchers(DispatcherType.ERROR)
+        .permitAll()
+        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login")
+        .permitAll()
+        .requestMatchers(
+            "/actuator/health/**",
+            "/actuator/info",
+            "/v3/api-docs/**",
+            "/swagger-ui/**",
+            "/swagger-ui.html")
+        .permitAll();
+  }
+
+  private void resourceServer(
+      OAuth2ResourceServerConfigurer<HttpSecurity> resourceServer,
+      SecurityErrorHandler errorHandler,
+      UserRepository userRepository) {
+    resourceServer
+        .jwt(
+            jwt ->
+                jwt.jwtAuthenticationConverter(
+                    new ExistingUserJwtAuthenticationConverter(userRepository)))
+        .authenticationEntryPoint(errorHandler)
+        .accessDeniedHandler(errorHandler);
   }
 
   /**

@@ -25,6 +25,7 @@
       <groupId>org.springframework.cloud</groupId>
       <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
     </dependency>
+    <!-- маршруты lb://SERVICE-NAME; приходит и транзитивно с eureka-client, указан явно как часть контракта шлюза -->
     <dependency>
       <groupId>org.springframework.cloud</groupId>
       <artifactId>spring-cloud-starter-loadbalancer</artifactId>

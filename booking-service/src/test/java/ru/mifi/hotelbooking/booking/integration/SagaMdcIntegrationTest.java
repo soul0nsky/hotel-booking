@@ -99,7 +99,7 @@ class SagaMdcIntegrationTest extends BookingSagaTestBase {
   }
 
   @Test
-  @DisplayName("Шаблон лога Booking выводит bookingId из MDC четвёртым полем (security.md v1.1)")
+  @DisplayName("Шаблон лога Booking выводит bookingId из MDC четвёртым полем")
   void logPattern_containsBookingIdFromMdc() {
     // given
     String key = "logging.pattern.level";

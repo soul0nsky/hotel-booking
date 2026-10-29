@@ -61,9 +61,7 @@ public class BookingSteps {
   /** Своя бронь; ADMIN — любая. Чужая неотличима от несуществующей. */
   @Transactional(readOnly = true)
   public Optional<Booking> findVisible(Long id, AuthenticatedUser currentUser) {
-    return currentUser.admin()
-        ? bookingRepository.findById(id)
-        : bookingRepository.findByIdAndUserId(id, currentUser.id());
+    return BookingVisibility.find(bookingRepository, id, currentUser);
   }
 
   @Transactional

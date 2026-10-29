@@ -26,50 +26,42 @@ public class ReservationServiceImpl implements ReservationService {
 
   @Override
   public ReservationResponse confirmAvailability(Long roomId, ConfirmAvailabilityRequest request) {
-    return withDuplicateKeyRetry(
-        "confirm",
-        roomId,
-        request.bookingId(),
-        request.requestId(),
-        () -> transactions.confirm(roomId, request));
+    CallContext context =
+        new CallContext("confirm", roomId, request.bookingId(), request.requestId());
+    return withDuplicateKeyRetry(context, () -> transactions.confirm(roomId, request));
   }
 
   @Override
   public ReservationResponse release(Long roomId, ReleaseRequest request) {
-    return withDuplicateKeyRetry(
-        "release",
-        roomId,
-        request.bookingId(),
-        request.requestId(),
-        () -> transactions.release(roomId, request));
+    CallContext context =
+        new CallContext("release", roomId, request.bookingId(), request.requestId());
+    return withDuplicateKeyRetry(context, () -> transactions.release(roomId, request));
   }
 
   // гонка вставок с одним ключом: повторная транзакция найдёт резервацию по request_id и ответит
   // как на повтор
   private ReservationResponse withDuplicateKeyRetry(
-      String step,
-      Long roomId,
-      Long bookingId,
-      String requestId,
-      Supplier<ReservationResponse> attempt) {
+      CallContext context, Supplier<ReservationResponse> attempt) {
     for (boolean retried = false; ; retried = true) {
       try {
         return attempt.get();
       } catch (NotFoundException ex) {
-        log.info(
-            "{} room {} booking {} request {}: ROOM_NOT_FOUND", step, roomId, bookingId, requestId);
+        context.logInfo("ROOM_NOT_FOUND");
         throw ex;
       } catch (DataIntegrityViolationException ex) {
         if (retried || !ConstraintViolations.isViolated(ex, REQUEST_ID_CONSTRAINT)) {
           throw ex;
         }
-        log.info(
-            "{} room {} booking {} request {}: duplicate request_id, re-reading in new transaction",
-            step,
-            roomId,
-            bookingId,
-            requestId);
+        context.logInfo("duplicate request_id, re-reading in new transaction");
       }
+    }
+  }
+
+  /** Параметры вызова, общие для всех строк лога одной операции. */
+  private record CallContext(String step, Long roomId, Long bookingId, String requestId) {
+
+    void logInfo(String outcome) {
+      log.info("{} room {} booking {} request {}: {}", step, roomId, bookingId, requestId, outcome);
     }
   }
 }
